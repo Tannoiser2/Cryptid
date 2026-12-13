@@ -14,8 +14,13 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
 - **Mappa con le 6 tessere originali** (dal modulo TTS), montate e girate a caso come nell'app ufficiale;
   pietre erette e capanne in quattro colori. Il generatore è quello del modulo «Scripted Edition»:
   indizi tutti diversi, una sola casella, ogni indizio serve, al massimo due indizi «su X o Y».
-- **Vista 2D e 3D**. Nel 3D (rilievi disattivabili dal Menu): montagne (diorama Meshy), foreste con gli alberi
-  di Ambush, acqua e palude animate (con canne), **orso** e **puma** sui loro territori chiusi da **recinti**
+- **Cursore «Esclusi» sopra la mappa** (0-100): rende trasparenti, in 2D e in 3D, le caselle escluse dalla
+  deduzione insieme a tutto quello che c'è sopra (montagne, alberi, acqua, recinti, animali, strutture).
+- **Riquadro di fine turno** sopra la mappa: domanda o ricerca, risposte, cubi obbligati ed esito, con il pulsante
+  **Continua** (sulla TV prosegue da solo dopo qualche secondo; si può disattivare dal Menu).
+- **Vista 2D e 3D**. Nel 3D (rilievi disattivabili dal Menu) niente grafica delle tessere: caselle in rilievo del
+  colore del terreno, montagne (diorama Meshy), foreste con gli alberi
+  di Ambush, acqua e palude animate (con canne), **orso** e **puma** che passeggiano dentro i loro territori chiusi da **recinti**
   (palizzata rossiccia per il puma, staccionata scura a tratti per l'orso), **menhir** per le pietre erette e
   **villaggio** per le capanne, con base e bandierina del colore della struttura. Cubi e dischi fermi sul tavolo,
   luce morbida.

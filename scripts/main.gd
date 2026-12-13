@@ -114,7 +114,8 @@ func _ready() -> void:
 		sbiadisci = float(ji.get("sb", 0.55))
 		avvisi_dedotti = bool(ji.get("avvisi", true))
 		mappa3d.rilievi = bool(ji.get("rilievi", true))
-		mappa3d.sparisci = bool(ji.get("sparisci", true))
+		mappa3d.trasparenza = sbiadisci
+		pausa_turni = bool(ji.get("pausa", true))
 	posti_cfg = [
 		{"nome": "Stefano", "tipo": "umano", "livello": 1},
 		{"nome": "Ada", "tipo": "ia", "livello": 1},
@@ -156,8 +157,39 @@ func _cambio_dimensioni() -> void:
 		fin.content_scale_size = voluta
 	sporco = true
 
+var _lab_trasp: Label
+var pausa_turni := true       # riquadro con domanda e risposta di ogni turno, con il pulsante Continua
+var blocchi_mostrati := 0
+var evento_t := 0.0
+
+## a fine turno (o a fine condivisione iniziale) mostra il riassunto in un riquadro sopra la mappa
+func _controlla_evento() -> void:
+	if not pausa_turni or S.is_empty() or not replay.is_empty() or tutorial >= 0 and tutorial < 9:
+		return
+	if not (S["fase"] in ["turno", "fine"]):
+		return
+	var bl := _blocchi_diario()
+	if bl.size() <= blocchi_mostrati:
+		return
+	blocchi_mostrati = bl.size()
+	if overlay != "" and overlay != "evento":
+		return
+	overlay = "evento"
+	overlay_dati = {"b": bl[-1]}
+	evento_t = 9.0
+
+## trasparenza delle caselle escluse dalla deduzione (0-1), sia in 2D sia in 3D, senza ridisegnare il pannello
+func _imposta_trasparenza(v: float) -> void:
+	sbiadisci = clampf(v, 0.0, 1.0)
+	mappa2d.sbiadisci = sbiadisci * 0.92
+	mappa2d.queue_redraw()
+	mappa3d.imposta_trasparenza(sbiadisci)
+	if is_instance_valid(_lab_trasp):
+		_lab_trasp.text = "Esclusi: %d%%" % int(round(sbiadisci * 100))
+	_salva_impostazioni()
+
 func _salva_impostazioni() -> void:
-	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti, "rilievi": mappa3d.rilievi, "sparisci": mappa3d.sparisci})
+	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti, "rilievi": mappa3d.rilievi, "pausa": pausa_turni})
 	if rete.web:
 		rete.salva("cryptid_impostazioni", j)
 	else:
@@ -180,6 +212,14 @@ func _process(d: float) -> void:
 		banner_t -= d
 		if banner_t <= 0.0:
 			banner = ""
+			sporco = true
+	if overlay == "evento" and (vista < 0 or _umani_locali() == 0) and not ospite:
+		var prima := int(ceil(evento_t))
+		evento_t -= d
+		if evento_t <= 0.0:
+			overlay = ""
+			sporco = true
+		elif int(ceil(evento_t)) != prima:
 			sporco = true
 	if not replay.is_empty():
 		_passo_replay(d)
@@ -265,6 +305,8 @@ func _dopo_mossa() -> void:
 	if S["fase"] == "fine":
 		rete.suono("vittoria")
 		overlay = "fine"
+	else:
+		_controlla_evento()
 	sporco = true
 
 ## il punto di vista: il giocatore umano che deve decidere (o l'unico umano), -1 per la TV
@@ -391,6 +433,7 @@ func _inizia_schermo_partita() -> void:
 	sel = -1
 	dedotti_visti = {}
 	replay = {}
+	blocchi_mostrati = 0
 	passa_a = -1
 	visto_da = -1
 	mappa2d.lampeggio = {}
@@ -637,6 +680,8 @@ func _ricevi_gioco(d: String) -> void:
 		_deduci()
 	if S["fase"] == "fine" and overlay == "":
 		overlay = "fine"
+	else:
+		_controlla_evento()
 	if Regole.attore(S) == vista and vista >= 0:
 		rete.suono("turno")
 	sporco = true
@@ -1270,7 +1315,7 @@ func _partita(w: float, h: float) -> void:
 	for m in [mappa2d, mappa3d]:
 		m.position = Vector2(0, ALTO)
 		m.size = Vector2(mapw, maph)
-		m.sbiadisci = sbiadisci
+		m.sbiadisci = sbiadisci * 0.92
 	_evidenzia()
 	mappa2d.selezionata = sel
 	mappa3d.selezionata = sel
@@ -1284,6 +1329,21 @@ func _partita(w: float, h: float) -> void:
 		mappa3d.imposta(S)
 	mappa2d.queue_redraw()
 	mappa3d.aggiorna()
+	# cursore della trasparenza delle caselle escluse, sopra la mappa
+	if aiuto_ded > 0 and replay.is_empty():
+		var cp := _pan(radice, 10, ALTO + 10, 360, 50, Color(0.07, 0.08, 0.06, 0.88), ORO, 1, 8)
+		_lab_trasp = _lab(cp, 12, 12, 140, "Esclusi: %d%%" % int(round(sbiadisci * 100)), 18, AVORIO, font_m)
+		var sl := HSlider.new()
+		sl.min_value = 0
+		sl.max_value = 100
+		sl.step = 1
+		sl.value = round(sbiadisci * 100)
+		sl.position = Vector2(140, 14)
+		sl.size = Vector2(205, 24)
+		sl.custom_minimum_size = Vector2(205, 24)
+		sl.tooltip_text = "0 = le caselle escluse restano come le altre, 100 = diventano trasparenti del tutto"
+		sl.value_changed.connect(func(v): _imposta_trasparenza(v / 100.0))
+		cp.add_child(sl)
 	# barra in alto
 	var top := _pan(radice, 0, 0, w, ALTO, PANNELLO, Color(0, 0, 0, 0), 0, 0)
 	top.add_theme_stylebox_override("panel", _stile(PANNELLO, ORO, 0, 0))
@@ -1748,6 +1808,9 @@ func _passa(w: float, h: float) -> void:
 # ---------------------------------------------------------------- finestre sopra al tavolo
 
 func _overlay(w: float, h: float) -> void:
+	if overlay == "evento":
+		_ov_evento(w, h)
+		return
 	var velo := _pan(radice, 0, 0, w, h, Color(0, 0, 0, 0.6), Color(0, 0, 0, 0), 0, 0)
 	match overlay:
 		"regole":
@@ -1777,6 +1840,45 @@ func _finestra(w: float, h: float, pw: float, ph: float, titolo: String) -> Pane
 		_deduci()
 		sporco = true, PANNELLO2, 19)
 	return p
+
+func _ov_evento(w: float, h: float) -> void:
+	var b: Dictionary = overlay_dati.get("b", {})
+	if b.is_empty():
+		overlay = ""
+		return
+	var verticale := h > w * 1.05
+	var mw := w if verticale else w - (DESTRA if w >= 1000.0 else minf(360.0, w * 0.42))
+	var bw := minf(820.0, mw - 30)
+	var righe := 0
+	for r in b["righe"]:
+		righe += 1 + int(_lunghezza_visibile(r) * 10.0 / maxf(bw - 40, 100))
+	var bh := 156.0 + righe * 27.0
+	var x := (mw - bw) / 2
+	var y := ALTO + 70
+	var g := int(b["g"])
+	var tinta: Color = Dati.COLORI[Regole.colori_di(S, g)[0]] if g >= 0 else ORO
+	var p := _pan(radice, x, y, bw, bh, Color(0.08, 0.09, 0.06, 0.97), ORO2, 3, 12)
+	_pan(p, 0, 0, 10, bh, tinta, Color(0, 0, 0, 0), 0, 4)
+	var esiti := {"si": "risposta: sì, può essere qui", "no": "risposta: no, non può essere qui", "vinto": "TROVATA!"}
+	var tit: String = b["tit"]
+	_lab(p, 24, 12, bw - 40, tit, 26, ORO2, font_t)
+	var es: String = esiti.get(b["esito"], "")
+	if b["esito"] == "no" and b["sot"] == "ricerca":
+		es = "ricerca fallita"
+	if es != "":
+		_lab(p, 24, 48, bw - 40, es, 20, C_SI if b["esito"] != "no" else Color("ff9a7a"), font_m)
+	var r := _rtl(p, 24, 80, bw - 48, bh - 140, "\n".join(b["righe"]), 19, AVORIO)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var auto := vista < 0 or _umani_locali() == 0 and not ospite
+	_btn(p, bw - 220, bh - 60, 200, 48, "Continua" if not auto else "Continua (%d)" % int(ceil(evento_t)), func():
+		overlay = ""
+		_deduci()
+		sporco = true, VERDE, 21)
+	_btn(p, 24, bh - 60, 200, 48, "Non fermarti più", func():
+		pausa_turni = false
+		overlay = ""
+		_salva_impostazioni()
+		sporco = true, PANNELLO2, 17)
 
 func _ov_regole(w: float, h: float) -> void:
 	var pagine := Guida.pagine_regolamento()
@@ -1885,21 +1987,15 @@ func _ov_taccuino(w: float, h: float) -> void:
 
 func _impostazioni_taccuino(p: Control, pw: float, ph: float) -> void:
 	var y := ph - 56
-	_lab(p, 20, y + 8, 120, "Sbiadisci:", 17, GRIGIO)
+	_lab(p, 20, y + 8, 120, "Trasparenza:", 17, GRIGIO)
 	var sl := HSlider.new()
 	sl.min_value = 0.0
-	sl.max_value = 0.85
+	sl.max_value = 1.0
 	sl.step = 0.05
 	sl.value = sbiadisci
 	sl.position = Vector2(110, y + 10)
 	sl.size = Vector2(220, 24)
-	sl.value_changed.connect(func(v):
-		sbiadisci = v
-		mappa2d.sbiadisci = v
-		mappa3d.sbiadisci = v
-		mappa2d.queue_redraw()
-		mappa3d.aggiorna()
-		_salva_impostazioni())
+	sl.value_changed.connect(func(v): _imposta_trasparenza(v))
 	p.add_child(sl)
 	var ded := ["Spenta", "Dai pezzi", "Completa"]
 	_lab(p, 360, y + 8, 110, "Deduzione:", 17, GRIGIO)
@@ -2064,9 +2160,8 @@ func _ov_menu_partita(w: float, h: float) -> void:
 		_salva_impostazioni()
 		sporco = true, PANNELLO2, 20)
 	y += 68
-	_btn(p, 30, y, pw - 60, 56, "Caselle escluse nel 3D: " + ("spariscono" if mappa3d.sparisci else "attenuate"), func():
-		mappa3d.sparisci = not mappa3d.sparisci
-		mappa3d.aggiorna()
+	_btn(p, 30, y, pw - 60, 56, "Riquadro con Continua a ogni turno: " + ("sì" if pausa_turni else "no"), func():
+		pausa_turni = not pausa_turni
 		_salva_impostazioni()
 		sporco = true, PANNELLO2, 20)
 	y += 68
@@ -2113,7 +2208,7 @@ func _prova(cosa: String) -> void:
 		_crea_stanza()
 		return
 	match cosa:
-		"partita", "taccuino", "fine", "3d", "dedotto", "regole", "tutorial", "nuova", "due", "diario":
+		"partita", "taccuino", "fine", "3d", "dedotto", "regole", "tutorial", "nuova", "due", "diario", "evento":
 			if cosa == "tutorial":
 				_avvia_tutorial()
 			elif cosa == "nuova":
@@ -2133,16 +2228,24 @@ func _prova(cosa: String) -> void:
 					var a := Regole.attore(S)
 					Regole.applica(S, IA.scegli(S, 1))
 				_dopo_mossa()
+				if overlay == "evento":
+					overlay = ""
 				sel = 40
 			if cosa == "diario":
 				overlay = "diario"
+			if cosa == "evento":
+				overlay = ""
+				blocchi_mostrati = 0
+				while S["fase"] != "turno":
+					Regole.applica(S, IA.scegli(S, 1))
+				_controlla_evento()
 			if cosa == "taccuino":
 				overlay = "taccuino"
 				taccuino_k = 1
 			if cosa == "3d":
 				vista3d = true
-				if par.has("attenua"):
-					mappa3d.sparisci = false
+				if par.has("trasp"):
+					_imposta_trasparenza(float(par["trasp"]) / 100.0)
 				if par.has("dist"):
 					mappa3d.dist = float(par["dist"])
 					mappa3d.pitch = deg_to_rad(float(par.get("incl", "45")))

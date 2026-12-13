@@ -16,38 +16,230 @@ var _mat_acqua: ShaderMaterial
 var _mat_palude: ShaderMaterial
 
 var _centrale := {}   # caselle dove stanno gli animali (niente montagne o alberi sopra)
-var _nasc := {}       # caselle sparite
+var _nasc := {}       # caselle escluse dalla deduzione (diventano trasparenti)
+var _passo_escluse := false
+var strato_t: Node3D  # tutto ciò che sta sulle caselle escluse
+var _mat_t := {}      # materiali trasparenti (per id del materiale originale)
+var _mesh_t := {}
+var _alfa := 1.0
+var _seme := 0
 var montagne := {}    # caselle con la montagna
 var _alt: PackedFloat32Array = PackedFloat32Array()   # quota della roccia della montagna su una griglia 32 x 32
 
-func costruisci(S: Dictionary, nascoste := {}) -> void:
-	_nasc = nascoste
+func costruisci(S: Dictionary, escluse := {}) -> void:
+	_nasc = escluse
 	for n in get_children():
 		n.queue_free()
+	strato_t = null
+	_animali = []
+	_mat_t = {}
+	_mesh_t = {}
 	var celle := Regole.celle(S)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = int(hash(JSON.stringify(S["mappa"])))
+	_seme = int(hash(JSON.stringify(S["mappa"])))
+	rng.seed = _seme
 	_centrale = {}
 	montagne = {}
-	_territori(celle, rng)
-	_montagne(celle, rng)
-	_foreste(celle, rng)
-	_acque(celle, rng)
-	_strutture(celle, rng)
+	# due passate: prima le caselle possibili (opache), poi le escluse in uno strato a parte reso trasparente
+	for passo in 2:
+		_passo_escluse = passo == 1
+		var dest: Node3D = self
+		if _passo_escluse:
+			strato_t = Node3D.new()
+			add_child(strato_t)
+			dest = strato_t
+		_dest = dest
+		_terreno(celle)
+		_territori(celle, rng)
+		_montagne(celle, rng)
+		_foreste(celle, rng)
+		_acque(celle, rng)
+		_strutture(celle, rng)
+	_dest = self
+	_trasparente(strato_t)
+	imposta_trasparenza(1.0 - _alfa)
+
+var _dest: Node3D
+var _animali: Array = []
+
+## orso e puma passeggiano dentro il loro recinto: vanno verso un punto a caso di una casella del territorio,
+## si fermano un po' e ripartono; si girano dolcemente nella direzione in cui camminano
+func _process(d: float) -> void:
+	for a in _animali:
+		var n: Node3D = a["n"]
+		if not is_instance_valid(n):
+			continue
+		if float(a["pausa"]) > 0.0:
+			a["pausa"] = float(a["pausa"]) - d
+			continue
+		var meta: Vector3 = a["meta"]
+		var delta := meta - n.position
+		delta.y = 0
+		if delta.length() < 0.03:
+			var r: RandomNumberGenerator = a["rng"]
+			var cel: Array = a["celle"]
+			var c: int = cel[r.randi() % cel.size()]
+			var ang := r.randf() * TAU
+			a["meta"] = centro(c) + Vector3(cos(ang), 0, sin(ang)) * r.randf_range(0.0, 0.42)
+			a["pausa"] = r.randf_range(0.8, 3.0)
+			continue
+		var dir := delta.normalized()
+		var voluto := atan2(dir.x, dir.z)
+		n.rotation.y = lerp_angle(n.rotation.y, voluto, minf(1.0, d * 3.0))
+		# cammina solo quando è girato (più o meno) verso la meta
+		if absf(angle_difference(n.rotation.y, voluto)) < 0.6:
+			n.position += dir * minf(delta.length(), float(a["vel"]) * d)
+
+## la casella non va costruita in questa passata
+func _salta(c: int) -> bool:
+	return _nasc.has(c) != _passo_escluse
+
+## generatore casuale stabile per casella (gli alberi non si spostano quando cambiano le escluse)
+func _rng_c(c: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = _seme + c * 7919
+	return r
+
+## trasparenza delle caselle escluse: 0 = come le altre, 1 = invisibili
+func imposta_trasparenza(t: float) -> void:
+	_alfa = clampf(1.0 - t, 0.0, 1.0)
+	for m in _mat_t.values():
+		if m is ShaderMaterial:
+			m.set_shader_parameter("opacita", _alfa)
+		elif m is BaseMaterial3D:
+			var col: Color = m.albedo_color
+			col.a = _alfa
+			m.albedo_color = col
+	if strato_t:
+		strato_t.visible = _alfa > 0.02
+
+func _mat_trasp(m: Material) -> Material:
+	if m == null:
+		return null
+	var id := m.get_instance_id()
+	if _mat_t.has(id):
+		return _mat_t[id]
+	var d: Material = m.duplicate()
+	if d is BaseMaterial3D:
+		var b := d as BaseMaterial3D
+		b.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		b.emission_enabled = false
+	_mat_t[id] = d
+	return d
+
+func _mesh_trasp(mesh: Mesh) -> Mesh:
+	var id := mesh.get_instance_id()
+	if _mesh_t.has(id):
+		return _mesh_t[id]
+	var d: Mesh = mesh.duplicate()
+	if d is PrimitiveMesh:
+		(d as PrimitiveMesh).material = _mat_trasp((mesh as PrimitiveMesh).material)
+	else:
+		for i in d.get_surface_count():
+			d.surface_set_material(i, _mat_trasp(mesh.surface_get_material(i)))
+	_mesh_t[id] = d
+	return d
+
+func _trasparente(radice: Node) -> void:
+	if radice == null:
+		return
+	for g in radice.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if gi is MultiMeshInstance3D:
+			var mm: MultiMesh = (gi as MultiMeshInstance3D).multimesh
+			mm.mesh = _mesh_trasp(mm.mesh)
+		elif gi is MeshInstance3D:
+			var mi := gi as MeshInstance3D
+			if mi.material_override:
+				mi.material_override = _mat_trasp(mi.material_override)
+			elif mi.mesh:
+				for i in mi.mesh.get_surface_count():
+					var m := mi.get_surface_override_material(i)
+					if m == null:
+						m = mi.mesh.surface_get_material(i)
+					mi.set_surface_override_material(i, _mat_trasp(m))
 
 static func centro(c: int) -> Vector3:
 	return Mappa3D.centro(c)
+
+# ------------------------------------------------------------------ terreno (al posto della grafica delle tessere)
+
+const TINTE_TERRENO := {"F": Color(0.27, 0.42, 0.19), "D": Color(0.66, 0.55, 0.32), "W": Color(0.13, 0.28, 0.42),
+	"S": Color(0.29, 0.27, 0.17), "M": Color(0.47, 0.45, 0.4)}
+var _mat_terreno := {}
+
+func _materiale_terreno(t: String) -> StandardMaterial3D:
+	if _mat_terreno.has(t):
+		return _mat_terreno[t]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = TINTE_TERRENO[t]
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rum := NoiseTexture2D.new()
+	rum.width = 256
+	rum.height = 256
+	rum.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03 if t != "D" else 0.05
+	fn.fractal_octaves = 4
+	rum.noise = fn
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.78, 0.78, 0.78))
+	grad.set_color(1, Color(1.0, 1.0, 1.0))
+	rum.color_ramp = grad
+	m.albedo_texture = rum
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
+	if t == "F":
+		m.albedo_texture = _trama("erba")
+		m.uv1_scale = Vector3(1.4, 1.4, 1.4)
+		m.albedo_color = Color(0.55, 0.7, 0.42)
+	_mat_terreno[t] = m
+	return m
+
+## un prisma esagonale basso per casella, del colore del suo terreno, con un filo di bordo scuro fra le caselle
+func _terreno(celle: Array) -> void:
+	var per_t := {}
+	for c in Regole.NC:
+		if _salta(c):
+			continue
+		var t: String = celle[c]["t"]
+		if not per_t.has(t):
+			per_t[t] = SurfaceTool.new()
+			per_t[t].begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st: SurfaceTool = per_t[t]
+		var cc := centro(c)
+		var r := 0.955
+		var basso := -0.07
+		for i in 6:
+			var a1 := deg_to_rad(60.0 * i)
+			var a2 := deg_to_rad(60.0 * (i + 1))
+			var p1 := cc + Vector3(cos(a1), 0, sin(a1)) * r
+			var p2 := cc + Vector3(cos(a2), 0, sin(a2)) * r
+			for v in [cc, p1, p2]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+			var nrm := Vector3(cos((a1 + a2) / 2.0), 0, sin((a1 + a2) / 2.0))
+			for v in [p1, p1 + Vector3(0, basso, 0), p2, p2, p1 + Vector3(0, basso, 0), p2 + Vector3(0, basso, 0)]:
+				st.set_normal(nrm)
+				st.add_vertex(v)
+	for t in per_t:
+		var mi := MeshInstance3D.new()
+		mi.mesh = per_t[t].commit()
+		mi.material_override = _materiale_terreno(t)
+		_dest.add_child(mi)
 
 # ------------------------------------------------------------------ montagne
 
 func _montagne(celle: Array, rng: RandomNumberGenerator) -> void:
 	var scena: PackedScene = load("res://assets/modelli/montagna.glb")
 	for c in Regole.NC:
-		if celle[c]["t"] != "M" or celle[c]["st"] != "N" or _centrale.has(c) or _nasc.has(c):
+		if celle[c]["t"] != "M" or celle[c]["st"] != "N" or _centrale.has(c) or _salta(c):
 			continue
 		var n := scena.instantiate()
 		n.position = centro(c)
-		add_child(n)
+		_dest.add_child(n)
 		_morbido(n)
 		montagne[c] = true
 		if _alt.is_empty():
@@ -103,9 +295,10 @@ func _foreste(celle: Array, rng: RandomNumberGenerator) -> void:
 			_mesh_alberi.append(_mesh_albero(f, mc, mf))
 	var liste := [[], [], []]
 	for c in Regole.NC:
-		if celle[c]["t"] != "F" or _centrale.has(c) or _nasc.has(c):
+		if celle[c]["t"] != "F" or _centrale.has(c) or _salta(c):
 			continue
 		var cc := centro(c)
+		rng = _rng_c(c)
 		var n := 6 if celle[c]["st"] == "N" else 3
 		for k in n:
 			var a := TAU * k / n + rng.randf_range(-0.4, 0.4)
@@ -126,7 +319,7 @@ func _foreste(celle: Array, rng: RandomNumberGenerator) -> void:
 			mm.set_instance_transform(i, liste[f][i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		add_child(mi)
+		_dest.add_child(mi)
 
 func _trama(nome: String) -> Texture2D:
 	if not _trame.has(nome):
@@ -270,7 +463,7 @@ func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
 		var n := 0
 		var canne := []
 		for c in Regole.NC:
-			if celle[c]["t"] != tipo or _nasc.has(c):
+			if celle[c]["t"] != tipo or _salta(c):
 				continue
 			n += 1
 			var cc := centro(c) + Vector3(0, 0.025, 0)
@@ -282,6 +475,7 @@ func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
 					st.set_uv(Vector2(v.x, v.z))
 					st.add_vertex(v)
 			if tipo == "S":
+				rng = _rng_c(c)
 				for k in 7:
 					var a := rng.randf() * TAU
 					var r := 0.15 + rng.randf() * 0.32
@@ -293,7 +487,7 @@ func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
 		mi.mesh = st.commit()
 		mi.material_override = _mat_acqua if tipo == "W" else _mat_palude
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		_dest.add_child(mi)
 		if not canne.is_empty():
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -303,7 +497,7 @@ func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
 				mm.set_instance_transform(i, canne[i])
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			add_child(mmi)
+			_dest.add_child(mmi)
 
 # ------------------------------------------------------------------ territori: recinti e animali
 
@@ -362,17 +556,25 @@ func _territori(celle: Array, rng: RandomNumberGenerator) -> void:
 				dmin = d
 				meglio = g
 		_centrale[meglio] = true
-		if _nasc.has(meglio):
+		if _salta(meglio):
 			continue
 		var scena: PackedScene = load("res://assets/modelli/%s.glb" % ("orso" if an == "B" else "puma"))
 		var n := scena.instantiate()
 		var s := 0.95 if an == "B" else 1.0
 		n.scale = Vector3(s, s, s)
-		n.rotation.y = rng.randf() * TAU
+		n.rotation.y = _rng_c(meglio).randf() * TAU
 		var alt := 0.0
 		n.position = centro(meglio) + Vector3(0, alt, 0)
-		add_child(n)
+		_dest.add_child(n)
 		_morbido(n)
+		# caselle del recinto dove può camminare (senza montagne né strutture)
+		var giro := []
+		for g in gruppo:
+			if celle[g]["st"] == "N" and (celle[g]["t"] != "M" or g == meglio) and _salta(g) == _salta(meglio):
+				giro.append(g)
+		if not meglio in giro:
+			giro.append(meglio)
+		_animali.append({"n": n, "celle": giro, "meta": n.position, "pausa": randf() * 2.0, "vel": 0.22 if an == "B" else 0.3, "rng": _rng_c(meglio + 500)})
 
 func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 	var legno := StandardMaterial3D.new()
@@ -386,7 +588,7 @@ func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 	for g in gruppo:
 		dentro[g] = true
 	for g in gruppo:
-		if _nasc.has(g):
+		if _salta(g):
 			continue
 		var cc := centro(g)
 		for l in 6:
@@ -418,7 +620,7 @@ func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 		mpali.set_instance_transform(i, Transform3D(Basis.IDENTITY, pali[i] + Vector3(0, 0.1, 0)))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mpali
-	add_child(mi)
+	_dest.add_child(mi)
 	var mtravi := MultiMesh.new()
 	mtravi.transform_format = MultiMesh.TRANSFORM_3D
 	var trave := BoxMesh.new()
@@ -435,7 +637,7 @@ func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 			mtravi.set_instance_transform(i * 2 + h, Transform3D(bas, (a + b) / 2.0 + Vector3(0, 0.08 + 0.07 * h, 0)))
 	var mt := MultiMeshInstance3D.new()
 	mt.multimesh = mtravi
-	add_child(mt)
+	_dest.add_child(mt)
 
 # ------------------------------------------------------------------ strutture
 
@@ -444,7 +646,7 @@ func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 	var villaggio: PackedScene = load("res://assets/modelli/villaggio.glb")
 	for c in Regole.NC:
 		var ce: Dictionary = celle[c]
-		if ce["st"] == "N" or _nasc.has(c):
+		if ce["st"] == "N" or _salta(c):
 			continue
 		var n: Node3D
 		if ce["st"] == "O":
@@ -455,7 +657,7 @@ func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 			n.scale = Vector3(1.8, 1.8, 1.8)
 		n.rotation.y = rng.randf() * TAU
 		n.position = centro(c)
-		add_child(n)
+		_dest.add_child(n)
 		_colora(n, ce["sc"])
 
 ## tinge il modello del colore della struttura (bianco, blu, verde o nero), luce morbida

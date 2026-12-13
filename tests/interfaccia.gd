@@ -27,7 +27,11 @@ func _process(_d):
 		main.visto_da = main.passa_a
 		main.passa_a = -1
 	if passi > 5 and not main.S.is_empty():
-		if main.overlay == "dedotto" or main.overlay == "colore":
+		if main.overlay == "colore":
+			var od = main.overlay_dati
+			main.overlay = ""
+			main._manda({"t": od["t"], "g": Regole.attore(main.S), "k": int(od["cols"][0]), "c": int(od["c"])})
+		if main.overlay in ["dedotto", "evento"]:
 			main.overlay = ""
 		if main.S["fase"] == "fine":
 			print("FINE vince ", main.S["vinc"], " giri ", main.S["giro"], " pezzi ", main.S["pezzi"].size(), " passi ", passi)
@@ -63,6 +67,6 @@ func _process(_d):
 		# accelera il computer
 		main.attesa = 5.0
 	if passi > 20000:
-		print("TROPPO LUNGA")
+		print("TROPPO LUNGA fase=", main.S["fase"], " attore=", Regole.attore(main.S), " overlay=", main.overlay, " io=", main._io_decido(), " passa=", main.passa_a, " vista=", main.vista)
 		return true
 	return false

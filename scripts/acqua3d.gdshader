@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 // riflesso del cielo con effetto Fresnel, scintillii contenuti. La tessera sotto si intravede.
 // palude = 1: acqua ferma, torbida e verde-bruna, con chiazze di lenticchie d'acqua.
 uniform float palude = 0.0;
+uniform float opacita = 1.0;   // le caselle escluse dalla deduzione diventano trasparenti
 
 varying vec3 mondo;
 
@@ -53,5 +54,5 @@ void fragment() {
 	ROUGHNESS = mix(0.12, 0.6, palude);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.45, 0.2, palude);
-	ALPHA = mix(0.7, 0.5, palude) + lente * 0.3;
+	ALPHA = (mix(0.7, 0.5, palude) + lente * 0.3) * opacita;
 }

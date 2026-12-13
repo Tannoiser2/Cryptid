@@ -31,7 +31,8 @@ var mesh_pietra: Mesh
 var mesh_disco: Mesh
 var _chiave_mappa := ""
 var rilievi := true
-var sparisci := true          # con l'aiuto attivo le caselle escluse spariscono (con il loro rilievo)
+var trasparenza := 0.6       # caselle escluse dalla deduzione: 0 = come le altre, 1 = invisibili
+var _mat_tessere_t: Array = []
 var nodo_rilievi: Rilievi3D
 var _chiave_pezzi := ""
 
@@ -113,15 +114,27 @@ func imposta(stato: Dictionary) -> void:
 	S = stato
 	aggiorna()
 
-## caselle da far sparire: le escluse dall'aiuto, se è scelto di farle sparire
+## caselle escluse dalla deduzione (diventano trasparenti)
 func nascoste() -> Dictionary:
 	var r := {}
-	if not sparisci:
-		return r
 	for c in 108:
 		if Regole.m_ha(escluse, c):
 			r[c] = true
 	return r
+
+## 0 = le escluse come le altre, 1 = invisibili (senza ricostruire nulla)
+func imposta_trasparenza(t: float) -> void:
+	trasparenza = clampf(t, 0.0, 1.0)
+	var a := 1.0 - trasparenza
+	for m in _mat_tessere_t:
+		var col: Color = m.albedo_color
+		col.a = a
+		m.albedo_color = col
+	for n in radice_tessere.get_children():
+		if n.has_meta("esclusa"):
+			n.visible = a > 0.02
+	if nodo_rilievi:
+		nodo_rilievi.imposta_trasparenza(trasparenza)
 
 func imposta_rilievi(v: bool) -> void:
 	rilievi = v
@@ -139,7 +152,7 @@ func adatta() -> void:
 func aggiorna() -> void:
 	if S.is_empty() or mondo == null or not visible:
 		return
-	var ch := JSON.stringify(S["mappa"]) + str(rilievi) + (str(escluse) if sparisci else "")
+	var ch := JSON.stringify(S["mappa"]) + str(rilievi) + str(escluse)
 	if ch != _chiave_mappa:
 		_chiave_mappa = ch
 		_costruisci_mappa()
@@ -158,44 +171,52 @@ func _costruisci_mappa() -> void:
 	var mappa: Dictionary = S["mappa"]
 	var dim := Vector2(9.5, 3.5 * 1.7320508)
 	var nasc := nascoste()
-	for slot in 6:
-		# la tessera è fatta di esagoni: quelli esclusi possono sparire
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var o := Vector2(9.0 * (slot % 2), 3.0 * 1.7320508 * (slot / 2))
-		var giro := bool(mappa["giro"][slot])
-		var n := 0
-		for c in 108:
-			if (c % 9) / 3 * 2 + (c / 9) / 6 != slot or nasc.has(c):
+	_mat_tessere_t = []
+	for slot in (0 if rilievi else 6):
+		# la tessera è fatta di esagoni: quelli esclusi stanno in una mesh a parte, trasparente
+		for esclusa in [false, true]:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var o := Vector2(9.0 * (slot % 2), 3.0 * 1.7320508 * (slot / 2))
+			var giro := bool(mappa["giro"][slot])
+			var n := 0
+			for c in 108:
+				if (c % 9) / 3 * 2 + (c / 9) / 6 != slot or nasc.has(c) != esclusa:
+					continue
+				n += 1
+				var p2 := Mappa2D.centro(c) / 100.0
+				var cc := centro(c)
+				var punti := [cc]
+				var uvp := [p2]
+				for i in 7:
+					var a := deg_to_rad(60.0 * (i % 6))
+					punti.append(cc + Vector3(cos(a), 0, sin(a)))
+					uvp.append(p2 + Vector2(cos(a), sin(a)))
+				for i in 6:
+					for j in [0, i + 1, i + 2]:
+						var uv: Vector2 = (uvp[j] - o) / dim
+						if giro:
+							uv = Vector2.ONE - uv
+						st.set_normal(Vector3.UP)
+						st.set_uv(uv)
+						st.add_vertex(punti[j])
+			if n == 0:
 				continue
-			n += 1
-			var p2 := Mappa2D.centro(c) / 100.0
-			var cc := centro(c)
-			var punti := [cc]
-			var uvp := [p2]
-			for i in 7:
-				var a := deg_to_rad(60.0 * (i % 6))
-				punti.append(cc + Vector3(cos(a), 0, sin(a)))
-				uvp.append(p2 + Vector2(cos(a), sin(a)))
-			for i in 6:
-				for j in [0, i + 1, i + 2]:
-					var uv: Vector2 = (uvp[j] - o) / dim
-					if giro:
-						uv = Vector2.ONE - uv
-					st.set_normal(Vector3.UP)
-					st.set_uv(uv)
-					st.add_vertex(punti[j])
-		if n == 0:
-			continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = load("res://assets/img/tessere/tessera_%d.webp" % int(mappa["ordine"][slot]))
-		m.roughness = 0.95
-		m.albedo_color = Color(0.86, 0.85, 0.82)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		mi.material_override = m
-		radice_tessere.add_child(mi)
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = load("res://assets/img/tessere/tessera_%d.webp" % int(mappa["ordine"][slot]))
+			m.roughness = 0.95
+			m.albedo_color = Color(0.86, 0.85, 0.82)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if esclusa:
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_mat_tessere_t.append(m)
+				mi.set_meta("esclusa", true)
+			mi.material_override = m
+			radice_tessere.add_child(mi)
+	imposta_trasparenza(trasparenza)
 	if rilievi:
 		nodo_rilievi.costruisci(S, nasc)
 		return
@@ -243,7 +264,7 @@ func _costruisci_pezzi() -> void:
 		var k := int(p["k"])
 		var pos2 := Mappa2D.posto_pezzo(Vector2.ZERO, k, nk) / 100.0 * (1.15 if rilievi else 1.0)
 		var base := centro(c) + Vector3(pos2.x, 0, pos2.y)
-		if rilievi and Regole.celle(S)[c]["t"] == "M" and not nascoste().has(c) and nodo_rilievi.montagne.has(c):
+		if rilievi and Regole.celle(S)[c]["t"] == "M" and nodo_rilievi.montagne.has(c):
 			base.y = nodo_rilievi.altezza_montagna(Vector2(pos2.x, pos2.y))
 		var mi := MeshInstance3D.new()
 		var m := StandardMaterial3D.new()
@@ -273,7 +294,7 @@ func _costruisci_sopra() -> void:
 			var e: Color = evidenzia[c]
 			col = Color(e.r, e.g, e.b, 0.38)
 			h = 0.055
-		elif not Regole.m_ha(escluse, c) or sparisci:
+		else:
 			continue
 		var cc := centro(c) + Vector3(0, h, 0)
 		for i in 6:
