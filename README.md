@@ -27,6 +27,11 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
 - **Partita online** (link da mandare agli amici: ognuno vede solo il suo indizio) e **TV e telefoni**
   (QR code: mappa sulla TV, sul telefono l'indizio segreto, la piccola mappa per le mosse, la conferma delle
   risposte e il taccuino), con Firebase (progetto comune della ludoteca, radice `cryptid`, regola comune).
+- **Filtri sul telefono**: pulsanti sopra la mappa per accendere e spegnere ogni cercatore, modo
+  **Automatico** (tutti i cercatori, aggiornati a ogni pezzo) o **A richiesta**, **ipotesi** su un indizio
+  preciso (dal pannello Filtri o toccando l'indizio nel taccuino), **tipi di indizio** ammessi (Su X o Y,
+  Entro 1/2/3, Con il NON) e quanto attenuare gli esagoni esclusi. Toccando una casella il telefono dice chi
+  la esclude e perché. Calcoli fatti sul telefono (`web/js/filtri.js`, identici al motore del gioco).
 - **Salvataggio** automatico (sul dispositivo e su Firebase) e ripresa dal menu.
 - **Tutorial passo passo** in 12 lezioni sulla mappa vera, **Consiglio** a ogni decisione (partita guidata),
   **regolamento** completo in italiano (11 pagine con strategia), **aiuti** come nel regolamento,

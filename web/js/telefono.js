@@ -5,6 +5,7 @@
 // (velata con la propria chiave) e manda la mossa scelta.
 import { creaRete, RADICE, svela } from './rete.js';
 import { suona, sbloccaAudio } from './suoni.js';
+import { INDIZI, FAMIGLIE, analisi, candidati, motivo } from './filtri.js';
 
 const q = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -33,6 +34,14 @@ let scheda = 'mappa';  // mappa | taccuino
 let coperto = false;
 let stacca = [];
 let vista = '';
+let pannelloFiltri = false;
+let aperto = -1;      // cercatore aperto nel taccuino
+// filtri della mappa: modo "auto" (tutti i cercatori, sempre aggiornati) o "richiesta" (solo quelli scelti)
+let filtri = (() => {
+  try { const f = JSON.parse(localStorage.getItem('cryptid_filtri') || 'null'); if (f && f.famiglie) return f; } catch (e) { /* ok */ }
+  return { modo: 'auto', attivi: {}, ipotesi: {}, famiglie: { f0: true, f1: true, f2: true, f3: true, neg: true }, sb: 0.62 };
+})();
+function salvaFiltri() { try { localStorage.setItem('cryptid_filtri', JSON.stringify(filtri)); } catch (e) { /* ok */ } }
 
 function carica(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function salva(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ok */ } }
@@ -156,6 +165,118 @@ function descrivi(c) {
   return s;
 }
 
+// ---------------------------------------------------------------- filtri
+function mieiIndizi() { const r = {}; (priv.k || []).forEach((k, i) => { r[k] = priv.ind[i]; }); return r; }
+function attiviOra() {
+  const nk = S().ctrl.length;
+  const a = {};
+  for (let k = 0; k < nk; k++) a[k] = filtri.modo === 'auto' ? true : !!filtri.attivi[k];
+  return a;
+}
+let ultimaAnalisi = null;
+function analizza() {
+  const ip = {};
+  for (const k in filtri.ipotesi) if (filtri.ipotesi[k] !== null && filtri.ipotesi[k] !== undefined) ip[k] = Number(filtri.ipotesi[k]);
+  ultimaAnalisi = analisi(S(), dati.celle, attiviOra(), ip, filtri.famiglie, mieiIndizi());
+  return ultimaAnalisi;
+}
+function nomeColore(k) { const s = S(); return nomeG(s.ctrl[k]) + (s.due ? ' (' + NOMI[k] + ')' : ''); }
+function perche(c) {
+  if (!ultimaAnalisi) return '';
+  const m = ultimaAnalisi.da[c] || [];
+  if (!m.length) return '<span class="ok">possibile con i filtri attivi</span>';
+  const parti = m.map((x) => {
+    if (x === 'cubo') return "c'è un cubo";
+    const k = Number(x);
+    if (mieiIndizi()[k] !== undefined) return 'il tuo indizio dice di no';
+    if (filtri.ipotesi[k] !== undefined && filtri.ipotesi[k] !== null) return `per l'ipotesi su ${esc(nomeColore(k))} no`;
+    return `nessun indizio possibile di ${esc(nomeColore(k))} lo permette`;
+  });
+  return '<span class="no">esclusa: ' + parti.join('; ') + '</span>';
+}
+
+function barraFiltri(A) {
+  const s = S();
+  const nk = s.ctrl.length;
+  const att = attiviOra();
+  const tot = A.possibili.reduce((a, b) => a + b, 0);
+  let h = '<div class="filtri">';
+  h += `<button class="chip ${filtri.modo === 'auto' ? 'acceso' : ''}" data-f="modo">${filtri.modo === 'auto' ? 'Automatico' : 'A richiesta'}</button>`;
+  for (let k = 0; k < nk; k++) {
+    const mio = mieiIndizi()[k] !== undefined;
+    const n = A.usati[k].length;
+    const etichetta = mio ? 'Tu' + (s.due ? ' ' + NOMI[k] : '') : esc(nomeG(s.ctrl[k])) + (s.due ? ' ' + NOMI[k].slice(0, 3) : '');
+    const ip = filtri.ipotesi[k] !== undefined && filtri.ipotesi[k] !== null;
+    h += `<button class="chip ${att[k] ? 'acceso' : ''}" data-f="g" data-k="${k}"><span class="pallino" style="background:${COL[k]}"></span>${etichetta}${mio ? '' : `<small>${ip ? 'ipotesi' : n}</small>`}</button>`;
+  }
+  h += `<button class="chip" data-f="pannello">Filtri</button>`;
+  h += `<span class="conta">${tot} possibili</span></div>`;
+  return h;
+}
+
+function htmlPannelloFiltri(A) {
+  const s = S();
+  const nk = s.ctrl.length;
+  const att = attiviOra();
+  let h = `<div class="velo"><div class="finestra"><div class="tit">Filtri della mappa</div>`;
+  h += `<div class="sezione">Modo</div><div class="riga">
+    <button class="chip grande ${filtri.modo === 'auto' ? 'acceso' : ''}" data-f="auto">Automatico</button>
+    <button class="chip grande ${filtri.modo === 'richiesta' ? 'acceso' : ''}" data-f="richiesta">A richiesta</button></div>
+    <div class="nota">${filtri.modo === 'auto' ? 'Tutti i cercatori filtrano la mappa e i filtri si aggiornano a ogni pezzo messo.' : 'Filtrano solo i cercatori che accendi tu.'}</div>`;
+  h += `<div class="sezione">Cercatori e ipotesi</div>`;
+  for (let k = 0; k < nk; k++) {
+    const mio = mieiIndizi()[k] !== undefined;
+    const cand = mio ? [] : candidati(s, dati.celle, k);
+    const ip = filtri.ipotesi[k];
+    h += `<div class="rigag"><button class="chip ${att[k] ? 'acceso' : ''}" data-f="g" data-k="${k}"><span class="pallino" style="background:${COL[k]}"></span>${mio ? 'Tu' + (s.due ? ' ' + NOMI[k] : '') : esc(nomeColore(k))}</button>`;
+    if (mio) h += `<span class="nota">${esc(INDIZI[mieiIndizi()[k]].corto)}</span>`;
+    else {
+      h += `<select data-f="ip" data-k="${k}"><option value="">Tutti i possibili (${A.usati[k].length}${ip !== undefined && ip !== null ? '' : ''})</option>`;
+      for (const id of cand) h += `<option value="${id}" ${String(ip) === String(id) ? 'selected' : ''}>${esc(INDIZI[id].corto)}</option>`;
+      h += `</select>`;
+    }
+    h += `</div>`;
+  }
+  h += `<div class="sezione">Tipi di indizio degli altri</div><div class="riga">`;
+  for (const f of FAMIGLIE) {
+    if (f.neg && !s.avanzato) continue;
+    h += `<button class="chip ${filtri.famiglie[f.k] ? 'acceso' : ''}" data-f="fam" data-k="${f.k}">${f.nome}</button>`;
+  }
+  h += `</div><div class="nota">Spegni un tipo se pensi che nessuno lo abbia (per esempio dopo un aiuto).</div>`;
+  h += `<div class="sezione">Esagoni esclusi</div><div class="riga">`;
+  for (const [v, n] of [[0.35, 'Poco attenuati'], [0.62, 'Attenuati'], [0.85, 'Quasi nascosti']]) h += `<button class="chip ${Math.abs(filtri.sb - v) < 0.01 ? 'acceso' : ''}" data-f="sb" data-v="${v}">${n}</button>`;
+  h += `</div><div class="riga fondo"><button class="bottone" data-f="azzera">Azzera</button><button class="bottone verde" data-f="chiudi">Chiudi</button></div></div></div>`;
+  return h;
+}
+
+function filtro(f, el) {
+  const nk = S().ctrl.length;
+  if (f === 'modo') filtri.modo = filtri.modo === 'auto' ? 'richiesta' : 'auto';
+  if (f === 'auto') filtri.modo = 'auto';
+  if (f === 'richiesta') filtri.modo = 'richiesta';
+  if (f === 'g') {
+    const k = Number(el.dataset.k);
+    if (filtri.modo === 'auto') {
+      // dal modo automatico si passa a quello a richiesta, con tutti accesi meno questo
+      filtri.modo = 'richiesta';
+      for (let i = 0; i < nk; i++) filtri.attivi[i] = i !== k;
+    } else filtri.attivi[k] = !filtri.attivi[k];
+  }
+  if (f === 'fam') filtri.famiglie[el.dataset.k] = !filtri.famiglie[el.dataset.k];
+  if (f === 'sb') filtri.sb = Number(el.dataset.v);
+  if (f === 'pannello') pannelloFiltri = true;
+  if (f === 'chiudi') pannelloFiltri = false;
+  if (f === 'azzera') filtri = { modo: 'auto', attivi: {}, ipotesi: {}, famiglie: { f0: true, f1: true, f2: true, f3: true, neg: true }, sb: 0.62 };
+  if (f === 'ip') {
+    const k = Number(el.dataset.k);
+    filtri.ipotesi[k] = el.value === '' ? null : Number(el.value);
+    if (el.value !== '' && filtri.modo === 'richiesta') filtri.attivi[k] = true;
+  }
+  salvaFiltri();
+  suona('tocca');
+  disegna();
+}
+
 function manda(m) {
   if (inviato) return;
   inviato = true;
@@ -188,6 +309,7 @@ function evidenziate() {
 function svgMappa() {
   const s = S();
   const ev = evidenziate();
+  const A = ultimaAnalisi;
   let h = `<svg viewBox="0 0 ${18.5 * R} ${9.5 * S3 * R}" preserveAspectRatio="xMidYMid meet">`;
   for (let c = 0; c < 108; c++) {
     const [x, y] = centro(c);
@@ -195,6 +317,7 @@ function svgMappa() {
     h += `<polygon data-c="${c}" points="${esagono(x, y, R * 0.97)}" fill="${TERR[ce.t]}" stroke="#f3eedd" stroke-width="5"/>`;
     if (ce.a === 'C') h += `<polygon points="${esagono(x, y, R * 0.78)}" fill="none" stroke="#e0402f" stroke-width="7" pointer-events="none"/>`;
     if (ce.a === 'B') h += `<polygon points="${esagono(x, y, R * 0.78)}" fill="none" stroke="#111" stroke-width="7" stroke-dasharray="22 14" pointer-events="none"/>`;
+    if (A && !A.possibili[c]) h += `<polygon points="${esagono(x, y, R * 0.97)}" fill="#0b0d08" fill-opacity="${filtri.sb}" pointer-events="none"/>`;
     if (ev[c]) h += `<polygon points="${esagono(x, y, R * 0.9)}" fill="${ev[c]}" fill-opacity=".35" stroke="${ev[c]}" stroke-width="10" pointer-events="none"/>`;
     if (ce.st !== 'N') {
       const col = STR_COL[ce.sc], bordo = ce.sc === 'D' ? '#fff' : '#111';
@@ -246,13 +369,29 @@ function disegna() {
   let h = `<header><div class="disco" style="background:${colore}"></div><div class="chi">${esc(nomeG(io))}</div><div class="stato">${stato}</div></header>`;
   h += `<div class="indizio" id="indizio">${coperto ? '<span class="piccolo">Indizio coperto: tocca per vederlo</span>' : '<div class="etichetta">Il tuo indizio segreto</div>' + (testiIndizi || '...')}</div>`;
   h += `<div class="schede"><button class="${scheda === 'mappa' ? 'attiva' : ''}" data-s="mappa">Mappa</button><button class="${scheda === 'taccuino' ? 'attiva' : ''}" data-s="taccuino">Taccuino</button></div>`;
+  const A = analizza();
   if (scheda === 'mappa') {
+    h += barraFiltri(A);
     h += `<div class="tabellone" id="mappa">${svgMappa()}</div>`;
     h += `<div class="azioni">${pannelloAzioni()}</div>`;
   } else {
     h += `<div class="taccuino">${taccuino()}</div>`;
   }
+  if (pannelloFiltri) h += htmlPannelloFiltri(A);
   app.innerHTML = h;
+  app.querySelectorAll('[data-f]').forEach((b) => {
+    if (b.tagName === 'SELECT') b.addEventListener('change', () => filtro('ip', b));
+    else b.addEventListener('click', () => filtro(b.dataset.f, b));
+  });
+  app.querySelectorAll('[data-apri]').forEach((b) => b.addEventListener('click', () => { aperto = Number(b.dataset.apri); disegna(); }));
+  app.querySelectorAll('[data-ip]').forEach((b) => b.addEventListener('click', () => {
+    const [k, id] = b.dataset.ip.split(',').map(Number);
+    filtri.ipotesi[k] = filtri.ipotesi[k] === id ? null : id;
+    if (filtri.modo === 'richiesta') filtri.attivi[k] = true;
+    salvaFiltri();
+    scheda = 'mappa';
+    disegna();
+  }));
   document.getElementById('indizio').addEventListener('click', () => { coperto = !coperto; disegna(); });
   app.querySelectorAll('.schede button').forEach((b) => b.addEventListener('click', () => { scheda = b.dataset.s; disegna(); }));
   const m = document.getElementById('mappa');
@@ -268,7 +407,7 @@ function pannelloAzioni() {
     let t = '';
     if (s.fase === 'risposta') t = `${esc(nomeG(s.pend.b))} risponde a ${esc(nomeG(s.pend.g))} su ${nomeCella(s.pend.c)}...`;
     else t = `Aspetta: è il turno di ${esc(nomeG(s.turno))}.`;
-    return `<div class="info">${t}${sel >= 0 ? `<br><b>${nomeCella(sel)}</b>: ${esc(descrivi(sel))}` : ''}</div>`;
+    return `<div class="info">${t}${sel >= 0 ? `<br><b>${nomeCella(sel)}</b>: ${esc(descrivi(sel))}<br>${perche(sel)}` : ''}</div>`;
   }
   if (inviato) return `<div class="info">Mossa inviata...</div>`;
   if (scelta) {
@@ -288,11 +427,11 @@ function pannelloAzioni() {
   }
   if (s.fase === 'disco') return `<div class="info">Avevi già un disco lì: tocca una casella azzurra per mettere il disco altrove.</div>`;
   if (s.fase === 'turno') {
-    if (sel < 0) return `<div class="info"><b>Il tuo turno</b>: tocca una casella per chiedere a un altro cercatore o per cercare la creatura.</div>`;
+    if (sel < 0) return `<div class="info"><b>Il tuo turno</b>: tocca una casella per chiedere a un altro cercatore o per cercare la creatura. Le caselle chiare sono quelle ancora possibili.</div>`;
     if (cuboIn(sel)) return `<div class="info"><b>${nomeCella(sel)}</b>: c'è un cubo, la casella è fuori gioco.</div>`;
     const bs = bersagli(sel);
     const puo = (priv.cerca || []).includes(sel);
-    return `<div class="info"><b>${nomeCella(sel)}</b>: ${esc(descrivi(sel))}</div>
+    return `<div class="info"><b>${nomeCella(sel)}</b>: ${esc(descrivi(sel))}<br>${perche(sel)}</div>
       <div class="riga">${bs.map((b) => `<button class="bottone" style="border-color:${COL[coloriDi(b)[0]]}" data-az="chiedi" data-v="${b}">Chiedi a ${esc(nomeG(b))}</button>`).join('')}</div>
       <div class="riga"><button class="bottone rosso" data-az="cerca" ${puo ? '' : 'disabled'}>${puo ? 'Cerca qui' : 'Cerca: impossibile per te'}</button></div>`;
   }
@@ -300,10 +439,21 @@ function pannelloAzioni() {
 }
 
 function taccuino() {
-  const l = priv.tac || [];
-  if (!l.length) return '<div class="info">Nessuna informazione.</div>';
-  return l.map((t) => `<div class="voce"><div class="tit"><span class="disco" style="background:${COL[t.k]}"></span>${esc(nomeG(S().ctrl[t.k]))}${S().due ? ' (' + NOMI[t.k] + ')' : ''}: <b>${t.n === 1 ? 'indizio certo' : t.n + ' indizi possibili'}</b></div>
-    <div class="lista">${t.l.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`).join('');
+  const s = S();
+  const nk = s.ctrl.length;
+  let h = '<div class="nota">Tocca un indizio per supporlo: la mappa mostrerà solo le caselle dove è vero.</div>';
+  for (let k = 0; k < nk; k++) {
+    if (mieiIndizi()[k] !== undefined) continue;
+    const cand = candidati(s, dati.celle, k);
+    const tot = s.avanzato ? 48 : 23;
+    const ip = filtri.ipotesi[k];
+    if (aperto < 0 || mieiIndizi()[aperto] !== undefined) aperto = k;
+    const ipTesto = ip !== undefined && ip !== null ? ` - ipotesi: ${esc(INDIZI[ip].corto)}` : '';
+    h += `<div class="voce"><div class="tit" data-apri="${k}"><span class="disco" style="background:${COL[k]}"></span>${esc(nomeColore(k))}: <b>${cand.length === 1 ? 'indizio certo' : cand.length + ' possibili su ' + tot}</b>${ipTesto}</div>`;
+    if (aperto !== k) { h += '</div>'; continue; }
+    h += `<div class="lista">${cand.map((id) => `<span data-ip="${k},${id}" class="${String(ip) === String(id) ? 'scelto' : ''}">${esc(INDIZI[id].corto)}</span>`).join('')}</div></div>`;
+  }
+  return h;
 }
 
 function tocca(c) {

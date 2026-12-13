@@ -50,3 +50,27 @@ header .stato { font-size: 16px; text-align: right; min-width: 110px; }
 .voce .lista { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .voce .lista span { font-size: 13px; background: #2c3324; border-radius: 6px; padding: 2px 6px; }
 .attesa { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; font-size: 20px; }
+
+.filtri { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 8px 4px; border-top: 2px solid var(--oro); align-items: center; }
+.chip { font-family: 'Barlow'; font-weight: 700; font-size: 15px; color: var(--grigio); background: #22261c; border: 2px solid #3d4232; border-radius: 16px;
+  padding: 4px 10px; min-width: 64px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; justify-content: center; }
+.chip.acceso { color: var(--avorio); border-color: var(--oro2); background: #39402a; }
+.chip.grande { font-size: 17px; padding: 8px 14px; flex: 1; }
+.chip small { font-size: 12px; background: #10130d; border-radius: 8px; padding: 0 5px; color: var(--oro2); }
+.pallino { width: 13px; height: 13px; min-width: 13px; border-radius: 50%; border: 1px solid #111; display: inline-block; }
+.conta { margin-left: auto; font-size: 14px; color: var(--oro2); white-space: nowrap; min-width: 80px; text-align: right; }
+.tabellone { border-top: none; }
+.ok { color: #8fe0a0; }
+.no { color: #ffb08a; }
+.velo { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 8px; }
+.finestra { width: min(100%, 520px); max-height: 100%; background: #171b12; border: 2px solid var(--oro); border-radius: 12px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.finestra .tit { font-family: 'Elite'; font-size: 22px; color: var(--oro2); }
+.finestra .sezione { font-family: 'Elite'; font-size: 16px; color: var(--oro); margin-top: 4px; }
+.finestra .nota, .nota { font-size: 14px; color: var(--grigio); line-height: 1.2; }
+.finestra .rigag { display: flex; gap: 6px; align-items: center; }
+.finestra .rigag .chip { min-width: 120px; }
+.finestra select { flex: 1; min-width: 0; font-family: 'Barlow'; font-size: 15px; background: #22261c; color: var(--avorio); border: 2px solid #3d4232; border-radius: 8px; padding: 6px; }
+.finestra .fondo { margin-top: 6px; }
+.voce .lista span.scelto { background: #5a6a2e; color: #fff; }
+.voce .tit { cursor: pointer; }

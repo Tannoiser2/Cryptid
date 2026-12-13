@@ -14,7 +14,7 @@ for f in glob.glob(R + '/scripts/*.gd'):
     src = open(f, encoding='utf-8').read()
     src = '\n'.join(l for l in src.splitlines() if not l.strip().startswith('#'))
     testi += re.findall(r'"((?:[^"\\]|\\.)*)"', src)
-for f in [R + '/web/shell.html', R + '/web/telefono.html', R + '/web/js/telefono.js']:
+for f in [R + '/web/shell.html', R + '/web/telefono.html', R + '/web/js/telefono.js', R + '/web/js/filtri.js']:
     src = open(f, encoding='utf-8').read()
     src = re.sub(r'(?<![:\'"])//[^\n]*', '', src)
     testi += re.findall(r">([^<>{}]+)<", src)
