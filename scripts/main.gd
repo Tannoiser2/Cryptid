@@ -114,6 +114,7 @@ func _ready() -> void:
 		sbiadisci = float(ji.get("sb", 0.55))
 		avvisi_dedotti = bool(ji.get("avvisi", true))
 		mappa3d.rilievi = bool(ji.get("rilievi", true))
+		mappa3d.sparisci = bool(ji.get("sparisci", true))
 	posti_cfg = [
 		{"nome": "Stefano", "tipo": "umano", "livello": 1},
 		{"nome": "Ada", "tipo": "ia", "livello": 1},
@@ -156,7 +157,7 @@ func _cambio_dimensioni() -> void:
 	sporco = true
 
 func _salva_impostazioni() -> void:
-	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti, "rilievi": mappa3d.rilievi})
+	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti, "rilievi": mappa3d.rilievi, "sparisci": mappa3d.sparisci})
 	if rete.web:
 		rete.salva("cryptid_impostazioni", j)
 	else:
@@ -2046,7 +2047,7 @@ func _ov_aiuto(w: float, h: float) -> void:
 		sporco = true, VERDE, 20, not resta.is_empty() and not ospite and S.has("seme"))
 
 func _ov_menu_partita(w: float, h: float) -> void:
-	var p := _finestra(w, h, 560, 630, "Menu")
+	var p := _finestra(w, h, 560, 700, "Menu")
 	var pw := p.size.x
 	var y := 80.0
 	_btn(p, 30, y, pw - 60, 56, "Torna alla partita", func():
@@ -2060,6 +2061,12 @@ func _ov_menu_partita(w: float, h: float) -> void:
 	y += 68
 	_btn(p, 30, y, pw - 60, 56, "Rilievi nella vista 3D: " + ("sì" if mappa3d.rilievi else "no"), func():
 		mappa3d.imposta_rilievi(not mappa3d.rilievi)
+		_salva_impostazioni()
+		sporco = true, PANNELLO2, 20)
+	y += 68
+	_btn(p, 30, y, pw - 60, 56, "Caselle escluse nel 3D: " + ("spariscono" if mappa3d.sparisci else "attenuate"), func():
+		mappa3d.sparisci = not mappa3d.sparisci
+		mappa3d.aggiorna()
 		_salva_impostazioni()
 		sporco = true, PANNELLO2, 20)
 	y += 68
@@ -2134,6 +2141,8 @@ func _prova(cosa: String) -> void:
 				taccuino_k = 1
 			if cosa == "3d":
 				vista3d = true
+				if par.has("attenua"):
+					mappa3d.sparisci = false
 				if par.has("dist"):
 					mappa3d.dist = float(par["dist"])
 					mappa3d.pitch = deg_to_rad(float(par.get("incl", "45")))

@@ -16,14 +16,19 @@ var _mat_acqua: ShaderMaterial
 var _mat_palude: ShaderMaterial
 
 var _centrale := {}   # caselle dove stanno gli animali (niente montagne o alberi sopra)
+var _nasc := {}       # caselle sparite
+var montagne := {}    # caselle con la montagna
+var _alt: PackedFloat32Array = PackedFloat32Array()   # quota della roccia della montagna su una griglia 32 x 32
 
-func costruisci(S: Dictionary) -> void:
+func costruisci(S: Dictionary, nascoste := {}) -> void:
+	_nasc = nascoste
 	for n in get_children():
 		n.queue_free()
 	var celle := Regole.celle(S)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(hash(JSON.stringify(S["mappa"])))
 	_centrale = {}
+	montagne = {}
 	_territori(celle, rng)
 	_montagne(celle, rng)
 	_foreste(celle, rng)
@@ -38,15 +43,41 @@ static func centro(c: int) -> Vector3:
 func _montagne(celle: Array, rng: RandomNumberGenerator) -> void:
 	var scena: PackedScene = load("res://assets/modelli/montagna.glb")
 	for c in Regole.NC:
-		if celle[c]["t"] != "M" or celle[c]["st"] != "N" or _centrale.has(c):
+		if celle[c]["t"] != "M" or celle[c]["st"] != "N" or _centrale.has(c) or _nasc.has(c):
 			continue
 		var n := scena.instantiate()
-		var s := rng.randf_range(1.35, 1.5)
-		n.scale = Vector3(s, s * rng.randf_range(1.0, 1.3), s)
-		n.rotation.y = rng.randf() * TAU
-		n.position = centro(c) + Vector3(0, 0.0, 0)
+		n.position = centro(c)
 		add_child(n)
 		_morbido(n)
+		montagne[c] = true
+		if _alt.is_empty():
+			_griglia_montagna(n)
+
+## quota della roccia della montagna (modello largo quanto l'esagono, tutte uguali) sopra il punto p
+func _griglia_montagna(n: Node) -> void:
+	_alt.resize(32 * 32)
+	_alt.fill(0.0)
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for sidx in mi.mesh.get_surface_count():
+			var v: PackedVector3Array = mi.mesh.surface_get_arrays(sidx)[Mesh.ARRAY_VERTEX]
+			var tr: Transform3D = mi.transform
+			for q in v:
+				var w := tr * q
+				var gx := clampi(int((w.x + 1.0) / 2.0 * 32), 0, 31)
+				var gz := clampi(int((w.z + 1.0) / 2.0 * 32), 0, 31)
+				_alt[gz * 32 + gx] = maxf(_alt[gz * 32 + gx], w.y)
+
+func altezza_montagna(p: Vector2) -> float:
+	if _alt.is_empty():
+		return 0.0
+	var gx := clampi(int((p.x + 1.0) / 2.0 * 32), 0, 31)
+	var gz := clampi(int((p.y + 1.0) / 2.0 * 32), 0, 31)
+	var h := 0.0
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			h = maxf(h, _alt[clampi(gz + dz, 0, 31) * 32 + clampi(gx + dx, 0, 31)])
+	return h
 
 ## i modelli Meshy escono un po' lucidi: niente riflessi bruciati
 func _morbido(n: Node) -> void:
@@ -72,7 +103,7 @@ func _foreste(celle: Array, rng: RandomNumberGenerator) -> void:
 			_mesh_alberi.append(_mesh_albero(f, mc, mf))
 	var liste := [[], [], []]
 	for c in Regole.NC:
-		if celle[c]["t"] != "F" or _centrale.has(c):
+		if celle[c]["t"] != "F" or _centrale.has(c) or _nasc.has(c):
 			continue
 		var cc := centro(c)
 		var n := 6 if celle[c]["st"] == "N" else 3
@@ -239,7 +270,7 @@ func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
 		var n := 0
 		var canne := []
 		for c in Regole.NC:
-			if celle[c]["t"] != tipo:
+			if celle[c]["t"] != tipo or _nasc.has(c):
 				continue
 			n += 1
 			var cc := centro(c) + Vector3(0, 0.025, 0)
@@ -331,6 +362,8 @@ func _territori(celle: Array, rng: RandomNumberGenerator) -> void:
 				dmin = d
 				meglio = g
 		_centrale[meglio] = true
+		if _nasc.has(meglio):
+			continue
 		var scena: PackedScene = load("res://assets/modelli/%s.glb" % ("orso" if an == "B" else "puma"))
 		var n := scena.instantiate()
 		var s := 0.95 if an == "B" else 1.0
@@ -353,6 +386,8 @@ func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 	for g in gruppo:
 		dentro[g] = true
 	for g in gruppo:
+		if _nasc.has(g):
+			continue
 		var cc := centro(g)
 		for l in 6:
 			var v := vicino(g, l)
@@ -409,60 +444,35 @@ func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 	var villaggio: PackedScene = load("res://assets/modelli/villaggio.glb")
 	for c in Regole.NC:
 		var ce: Dictionary = celle[c]
-		if ce["st"] == "N":
+		if ce["st"] == "N" or _nasc.has(c):
 			continue
-		var col: Color = Dati.TINTA_STR[ce["sc"]]
-		var cc := centro(c)
-		var base_alt := 0.0
-		# base del colore della struttura (ottagono per la pietra, triangolo per la capanna)
-		var base := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.radial_segments = 8 if ce["st"] == "O" else 3
-		cm.top_radius = 0.36
-		cm.bottom_radius = 0.4
-		cm.height = 0.06
-		base.mesh = cm
-		var mb := StandardMaterial3D.new()
-		mb.albedo_color = col if ce["sc"] != "W" else Color(0.88, 0.87, 0.84)
-		mb.roughness = 0.7
-		base.material_override = mb
-		base.position = cc + Vector3(0, 0.03 + base_alt, 0)
-		if ce["st"] == "O":
-			base.rotation.y = PI / 8.0
-		else:
-			base.rotation.y = -PI / 2.0
-		add_child(base)
 		var n: Node3D
 		if ce["st"] == "O":
 			n = menhir.instantiate()
-			n.scale = Vector3(0.95, 0.95, 0.95)
+			n.scale = Vector3(1.45, 1.45, 1.45)
 		else:
 			n = villaggio.instantiate()
-			n.scale = Vector3(1.05, 1.05, 1.05)
+			n.scale = Vector3(1.8, 1.8, 1.8)
 		n.rotation.y = rng.randf() * TAU
-		n.position = cc + Vector3(0, 0.06 + base_alt, 0)
+		n.position = centro(c)
 		add_child(n)
-		_morbido(n)
-		# bandierina del colore, ben visibile da lontano
-		var asta := MeshInstance3D.new()
-		var am := CylinderMesh.new()
-		am.top_radius = 0.012
-		am.bottom_radius = 0.012
-		am.height = 1.0
-		asta.mesh = am
-		var ma := StandardMaterial3D.new()
-		ma.albedo_color = Color(0.25, 0.2, 0.15)
-		asta.material_override = ma
-		var pa := cc + Vector3(0.36, 0.5 + base_alt, -0.22)
-		asta.position = pa
-		add_child(asta)
-		var drappo := MeshInstance3D.new()
-		var dm := BoxMesh.new()
-		dm.size = Vector3(0.24, 0.15, 0.012)
-		drappo.mesh = dm
-		var md := StandardMaterial3D.new()
-		md.albedo_color = mb.albedo_color
-		md.roughness = 0.8
-		drappo.material_override = md
-		drappo.position = pa + Vector3(0.12, 0.42, 0)
-		add_child(drappo)
+		_colora(n, ce["sc"])
+
+## tinge il modello del colore della struttura (bianco, blu, verde o nero), luce morbida
+func _colora(n: Node, sc: String) -> void:
+	var tinte := {"W": Color(1.0, 0.98, 0.94), "B": Color(0.35, 0.55, 1.0), "G": Color(0.4, 0.95, 0.42), "D": Color(0.3, 0.3, 0.32)}
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat is BaseMaterial3D:
+				var b: BaseMaterial3D = mat.duplicate()
+				b.metallic = 0.0
+				b.roughness = 0.85
+				b.metallic_specular = 0.2
+				b.albedo_color = tinte[sc]
+				if sc == "W":
+					# il bianco: si schiarisce la trama invece di tingerla
+					b.emission_enabled = true
+					b.emission = Color(0.18, 0.18, 0.17)
+				mi.set_surface_override_material(i, b)

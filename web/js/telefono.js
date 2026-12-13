@@ -5,7 +5,7 @@
 // (velata con la propria chiave) e manda la mossa scelta.
 import { creaRete, RADICE, svela } from './rete.js';
 import { suona, sbloccaAudio } from './suoni.js';
-import { INDIZI, FAMIGLIE, analisi, candidati, motivo } from './filtri.js';
+import { INDIZI, FAMIGLIE, analisi, candidati, motivo, tabella } from './filtri.js';
 
 const q = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -385,6 +385,7 @@ function disegna() {
     if (b.tagName === 'SELECT') b.addEventListener('change', () => filtro('ip', b));
     else b.addEventListener('click', () => filtro(b.dataset.f, b));
   });
+  app.querySelectorAll('[data-vt]').forEach((b) => b.addEventListener('click', () => { vistaTac = b.dataset.vt; disegna(); }));
   app.querySelectorAll('[data-apri]').forEach((b) => b.addEventListener('click', () => { aperto = Number(b.dataset.apri); disegna(); }));
   app.querySelectorAll('[data-ip]').forEach((b) => b.addEventListener('click', () => {
     const [k, id] = b.dataset.ip.split(',').map(Number);
@@ -440,20 +441,61 @@ function pannelloAzioni() {
   return '';
 }
 
+let vistaTac = 'perche';   // possibili | perche
+
+// per ogni pezzo del colore k: quali indizi esclude per primo (nell'ordine in cui sono stati messi)
+function ragionamento(k) {
+  const s = S();
+  const tb = tabella(dati.celle);
+  const pool = [...Array(s.avanzato ? 48 : 23).keys()];
+  const vivi = new Set(pool);
+  const righe = [];
+  for (const p of s.pezzi) {
+    if (p.k !== k) continue;
+    const tolti = [];
+    for (const id of [...vivi]) {
+      if ((tb[id][p.c] === 1) === p.cubo) { tolti.push(id); vivi.delete(id); }
+    }
+    righe.push({ p, tolti, restano: vivi.size });
+  }
+  return { righe, vivi: [...vivi], tot: pool.length };
+}
+
 function taccuino() {
   const s = S();
   const nk = s.ctrl.length;
-  let h = '<div class="nota">Tocca un indizio per supporlo: la mappa mostrerà solo le caselle dove è vero.</div>';
+  let h = `<div class="riga"><button class="chip grande ${vistaTac === 'perche' ? 'acceso' : ''}" data-vt="perche">Perché</button><button class="chip grande ${vistaTac === 'possibili' ? 'acceso' : ''}" data-vt="possibili">Indizi possibili</button></div>`;
   for (let k = 0; k < nk; k++) {
     if (mieiIndizi()[k] !== undefined) continue;
-    const cand = candidati(s, dati.celle, k);
-    const tot = s.avanzato ? 48 : 23;
-    const ip = filtri.ipotesi[k];
     if (aperto < 0 || mieiIndizi()[aperto] !== undefined) aperto = k;
+    const R = ragionamento(k);
+    const cand = R.vivi;
+    const ip = filtri.ipotesi[k];
     const ipTesto = ip !== undefined && ip !== null ? ` - ipotesi: ${esc(INDIZI[ip].corto)}` : '';
-    h += `<div class="voce"><div class="tit" data-apri="${k}"><span class="disco" style="background:${COL[k]}"></span>${esc(nomeColore(k))}: <b>${cand.length === 1 ? 'indizio certo' : cand.length + ' possibili su ' + tot}</b>${ipTesto}</div>`;
+    h += `<div class="voce"><div class="tit" data-apri="${k}"><span class="disco" style="background:${COL[k]}"></span>${esc(nomeColore(k))}: <b>${cand.length === 1 ? 'indizio certo' : cand.length + ' possibili su ' + R.tot}</b>${ipTesto}</div>`;
     if (aperto !== k) { h += '</div>'; continue; }
-    h += `<div class="lista">${cand.map((id) => `<span data-ip="${k},${id}" class="${String(ip) === String(id) ? 'scelto' : ''}">${esc(INDIZI[id].corto)}</span>`).join('')}</div></div>`;
+    if (vistaTac === 'possibili') {
+      h += `<div class="nota">Tocca un indizio per supporlo: la mappa mostrerà solo le caselle dove è vero.</div>`;
+      h += `<div class="lista">${cand.map((id) => `<span data-ip="${k},${id}" class="${String(ip) === String(id) ? 'scelto' : ''}">${esc(INDIZI[id].corto)}</span>`).join('')}</div></div>`;
+      continue;
+    }
+    // il ragionamento, pezzo per pezzo
+    let r = '';
+    if (!R.righe.length) r += `<div class="passo">Non ha ancora messo pezzi: tutti i ${R.tot} indizi sono possibili.</div>`;
+    const utili = R.righe.filter((x) => x.tolti.length);
+    const inutili = R.righe.length - utili.length;
+    for (const x of utili) {
+      const cosa = x.p.cubo ? '<b>cubo</b> («non può essere qui»)' : '<b>disco</b> («può essere qui»)';
+      const nomi = x.tolti.map((id) => INDIZI[id].corto);
+      const elenco = nomi.length ? (nomi.length <= 4 ? nomi.join(', ') : nomi.slice(0, 3).join(', ') + ` e altri ${nomi.length - 3}`) : '';
+      r += `<div class="passo"><b>${nomeCella(x.p.c)}</b> (${esc(descrivi(x.p.c).toLowerCase())}): ${cosa}. `;
+      r += nomi.length ? `Esclude ${nomi.length === 1 ? "l'indizio" : 'gli indizi'} che ${x.p.cubo ? 'qui direbbero «sì»' : 'qui direbbero «no»'}: <i>${esc(elenco)}</i>. Ne restano <b>${x.restano}</b>.` : `Non esclude niente di nuovo (ne restano ${x.restano}).`;
+      r += '</div>';
+    }
+    if (inutili) r += `<div class="passo">Altri ${inutili} pezzi non hanno escluso niente di nuovo.</div>`;
+    if (cand.length === 1) r += `<div class="passo esito">Conclusione: resta un solo indizio compatibile con tutti i suoi pezzi, quindi è per forza <b>${esc(INDIZI[cand[0]].corto)}</b>.</div>`;
+    else if (cand.length <= 4) r += `<div class="passo esito">Restano: ${cand.map((id) => esc(INDIZI[id].corto)).join(', ')}. Una domanda dove questi indizi danno risposte diverse li separa.</div>`;
+    h += r + '</div>';
   }
   return h;
 }
