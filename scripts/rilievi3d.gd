@@ -4,7 +4,7 @@ extends Node3D
 ## - montagne (diorama Meshy), foreste (gli alberi procedurali di Ambush), acqua e palude animate (con canne),
 ## - orso e puma sui loro territori, delimitati da recinti (palizzata rossiccia per il puma, staccionata scura
 ##   a tratti per l'orso, come i bordi stampati sulle tessere),
-## - pietre erette (menhir Meshy) e capanne abbandonate (villaggio Meshy) con base e bandierina del loro colore.
+## - pietre erette (menhir Meshy) e capanne abbandonate (capanna con il teschio, Meshy) con base e bandierina del loro colore.
 ## Gli elementi restano dentro un raggio di circa mezza casella: cubi e dischi stanno sull'anello esterno.
 
 const DIR_TRAME := "res://assets/trame3d/"
@@ -643,7 +643,7 @@ func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 
 func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 	var menhir: PackedScene = load("res://assets/modelli/menhir.glb")
-	var villaggio: PackedScene = load("res://assets/modelli/villaggio.glb")
+	var capanna: PackedScene = load("res://assets/modelli/capanna_teschio.glb")
 	for c in Regole.NC:
 		var ce: Dictionary = celle[c]
 		if ce["st"] == "N" or _salta(c):
@@ -653,8 +653,8 @@ func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 			n = menhir.instantiate()
 			n.scale = Vector3(1.45, 1.45, 1.45)
 		else:
-			n = villaggio.instantiate()
-			n.scale = Vector3(1.8, 1.8, 1.8)
+			n = capanna.instantiate()
+			n.scale = Vector3(1.15, 1.15, 1.15)
 		n.rotation.y = rng.randf() * TAU
 		n.position = centro(c)
 		_dest.add_child(n)
@@ -662,7 +662,7 @@ func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
 
 ## tinge il modello del colore della struttura (bianco, blu, verde o nero), luce morbida
 func _colora(n: Node, sc: String) -> void:
-	var tinte := {"W": Color(1.0, 0.98, 0.94), "B": Color(0.35, 0.55, 1.0), "G": Color(0.4, 0.95, 0.42), "D": Color(0.3, 0.3, 0.32)}
+	var tinte := {"W": Color(1.0, 0.98, 0.94), "B": Color(0.3, 0.5, 1.0), "G": Color(0.35, 0.9, 0.38), "D": Color(0.22, 0.22, 0.24)}
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		for i in mi.mesh.get_surface_count():

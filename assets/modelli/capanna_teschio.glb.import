@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b6eaeqetpcbi5"
-path="res://.godot/imported/villaggio.glb-49c8286015bccf43e9ac7d92a38f3688.scn"
+uid="uid://bqsnvkucc7xsi"
+path="res://.godot/imported/capanna_teschio.glb-0e1aba17b32b9598b81a24abd8062140.scn"
 
 [deps]
 
-source_file="res://assets/modelli/villaggio.glb"
-dest_files=["res://.godot/imported/villaggio.glb-49c8286015bccf43e9ac7d92a38f3688.scn"]
+source_file="res://assets/modelli/capanna_teschio.glb"
+dest_files=["res://.godot/imported/capanna_teschio.glb-0e1aba17b32b9598b81a24abd8062140.scn"]
 
 [params]
 
