@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bfe35u8c15jyb"
-path="res://.godot/imported/puma.glb-c8a6d9eae26a0d64c52d4de2669c28b6.scn"
+uid="uid://wnkl3ort58pa"
+path="res://.godot/imported/orso_cammina.glb-6d7729341c437c1c384b7707fd4a8991.scn"
 
 [deps]
 
-source_file="res://assets/modelli/puma.glb"
-dest_files=["res://.godot/imported/puma.glb-c8a6d9eae26a0d64c52d4de2669c28b6.scn"]
+source_file="res://assets/modelli/orso_cammina.glb"
+dest_files=["res://.godot/imported/orso_cammina.glb-6d7729341c437c1c384b7707fd4a8991.scn"]
 
 [params]
 

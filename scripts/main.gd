@@ -2254,6 +2254,17 @@ func _prova(cosa: String) -> void:
 				overlay = "regole"
 				pagina_regole = 2
 			sporco = true
+	if par.has("animale"):
+		for i in 40:
+			await get_tree().process_frame
+		if not mappa3d.nodo_rilievi._animali.is_empty():
+			var an: Node3D = mappa3d.nodo_rilievi._animali[int(par["animale"]) % mappa3d.nodo_rilievi._animali.size()]["n"]
+			mappa3d.bersaglio = an.global_position
+			mappa3d.dist = 3.2
+			mappa3d.pitch = deg_to_rad(30)
+			mappa3d._camera()
+		overlay = ""
+		sporco = true
 	if par.has("foto"):
 		for i in 90:
 			await get_tree().process_frame

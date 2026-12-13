@@ -20,7 +20,7 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
   **Continua** (sulla TV prosegue da solo dopo qualche secondo; si può disattivare dal Menu).
 - **Vista 2D e 3D**. Nel 3D (rilievi disattivabili dal Menu) niente grafica delle tessere: caselle in rilievo del
   colore del terreno, montagne (diorama Meshy), foreste con gli alberi
-  di Ambush, acqua e palude animate (con canne), **orso** e **puma** che passeggiano dentro i loro territori chiusi da **recinti**
+  di Ambush, acqua e palude animate (con canne), **orso** e **puma** animati che camminano da una casella all'altra dei loro territori chiusi da **recinti**
   (palizzata rossiccia per il puma, staccionata scura a tratti per l'orso), **menhir** per le pietre erette e
   **capanna con il teschio** per le capanne abbandonate, tinti del colore della struttura. Cubi e dischi fermi sul tavolo,
   luce morbida.
@@ -61,7 +61,7 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
 - `web/` pagina del gioco, ponte JavaScript con Firebase, pagina dei telefoni
 - `tools/prepara_grafica.py` ricava tessere, modelli e copertina dal modulo TTS estratto
 - `tools/fbx_in_glb.gd`, `tools/importa_meshy.py` conversione e alleggerimento dei modelli Meshy
-  (montagna, menhir, orso, puma in `assets/modelli/`; la capanna da STL con `tools/importa_capanna_stl.py`); trame degli alberi da Ambush in `assets/trame3d/`
+  (montagna e menhir in `assets/modelli/`; orso e puma animati con `tools/animali_animati.gd`; la capanna da STL con `tools/importa_capanna_stl.py`); trame degli alberi da Ambush in `assets/trame3d/`
 - `scripts/rilievi3d.gd`, `scripts/acqua3d.gdshader` gli elementi in rilievo della vista 3D
 - `tools/costruisci_web.sh` esportazione web; `tools/controlla_glifi.py` controllo dei caratteri dei font;
   `tools/foto.sh` screenshot

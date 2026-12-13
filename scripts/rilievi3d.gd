@@ -69,28 +69,41 @@ func _process(d: float) -> void:
 		var n: Node3D = a["n"]
 		if not is_instance_valid(n):
 			continue
+		var ap: AnimationPlayer = a["ap"]
 		if float(a["pausa"]) > 0.0:
 			a["pausa"] = float(a["pausa"]) - d
+			if ap and ap.is_playing():
+				ap.pause()
+			if float(a["pausa"]) <= 0.0:
+				# nuova meta: il centro di una casella vicina dello stesso territorio
+				var r: RandomNumberGenerator = a["rng"]
+				var vicine := []
+				for l in 6:
+					var v := vicino(int(a["cella"]), l)
+					if v in a["celle"]:
+						vicine.append(v)
+				if vicine.is_empty():
+					a["pausa"] = 3.0
+					continue
+				a["cella"] = vicine[r.randi() % vicine.size()]
+				a["meta"] = centro(int(a["cella"]))
 			continue
 		var meta: Vector3 = a["meta"]
 		var delta := meta - n.position
 		delta.y = 0
-		if delta.length() < 0.03:
-			var r: RandomNumberGenerator = a["rng"]
-			var cel: Array = a["celle"]
-			var c: int = cel[r.randi() % cel.size()]
-			var ang := r.randf() * TAU
-			a["meta"] = centro(c) + Vector3(cos(ang), 0, sin(ang)) * r.randf_range(0.0, 0.42)
-			a["pausa"] = r.randf_range(0.8, 3.0)
+		if delta.length() < 0.02:
+			n.position = Vector3(meta.x, n.position.y, meta.z)
+			a["pausa"] = (a["rng"] as RandomNumberGenerator).randf_range(1.0, 3.5)
 			continue
 		var dir := delta.normalized()
 		var voluto := atan2(dir.x, dir.z)
-		n.rotation.y = lerp_angle(n.rotation.y, voluto, minf(1.0, d * 3.0))
-		# cammina solo quando è girato (più o meno) verso la meta
-		if absf(angle_difference(n.rotation.y, voluto)) < 0.6:
+		n.rotation.y = lerp_angle(n.rotation.y, voluto, minf(1.0, d * 4.0))
+		if ap and not ap.is_playing():
+			ap.play()
+		# cammina solo quando è girato verso la meta: va da centro a centro, quindi non esce dalle sue caselle
+		if absf(angle_difference(n.rotation.y, voluto)) < 0.35:
 			n.position += dir * minf(delta.length(), float(a["vel"]) * d)
 
-## la casella non va costruita in questa passata
 func _salta(c: int) -> bool:
 	return _nasc.has(c) != _passo_escluse
 
@@ -558,9 +571,9 @@ func _territori(celle: Array, rng: RandomNumberGenerator) -> void:
 		_centrale[meglio] = true
 		if _salta(meglio):
 			continue
-		var scena: PackedScene = load("res://assets/modelli/%s.glb" % ("orso" if an == "B" else "puma"))
+		var scena: PackedScene = load("res://assets/modelli/%s.glb" % ("orso_cammina" if an == "B" else "puma_cammina"))
 		var n := scena.instantiate()
-		var s := 0.95 if an == "B" else 1.0
+		var s := 0.72 if an == "B" else 0.7
 		n.scale = Vector3(s, s, s)
 		n.rotation.y = _rng_c(meglio).randf() * TAU
 		var alt := 0.0
@@ -574,7 +587,17 @@ func _territori(celle: Array, rng: RandomNumberGenerator) -> void:
 				giro.append(g)
 		if not meglio in giro:
 			giro.append(meglio)
-		_animali.append({"n": n, "celle": giro, "meta": n.position, "pausa": randf() * 2.0, "vel": 0.22 if an == "B" else 0.3, "rng": _rng_c(meglio + 500)})
+		var ap: AnimationPlayer = null
+		var aps := n.find_children("*", "AnimationPlayer", true, false)
+		if not aps.is_empty():
+			ap = aps[0]
+			var nome_an: String = ap.get_animation_list()[0]
+			ap.get_animation(nome_an).loop_mode = Animation.LOOP_LINEAR
+			ap.play(nome_an)
+			ap.seek(_rng_c(meglio).randf() * ap.current_animation_length, true)
+			ap.pause()
+		_animali.append({"n": n, "ap": ap, "celle": giro, "cella": meglio, "meta": n.position, "pausa": 0.5 + _rng_c(meglio).randf() * 2.0,
+			"vel": 0.34 if an == "B" else 0.42, "rng": _rng_c(meglio + 500)})
 
 func _recinto(gruppo: Array, an: String, celle: Array) -> void:
 	var legno := StandardMaterial3D.new()
