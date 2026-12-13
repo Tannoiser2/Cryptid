@@ -1846,39 +1846,46 @@ func _ov_evento(w: float, h: float) -> void:
 	if b.is_empty():
 		overlay = ""
 		return
+	# striscia bassa in fondo alla mappa: testo a sinistra, pulsanti a destra
 	var verticale := h > w * 1.05
 	var mw := w if verticale else w - (DESTRA if w >= 1000.0 else minf(360.0, w * 0.42))
-	var bw := minf(820.0, mw - 30)
+	var fondo := h if not verticale else ALTO + (h - ALTO) * 0.56
+	var bw := mw - 20
+	var colb := 200.0
+	var tw := bw - colb - 44
 	var righe := 0
 	for r in b["righe"]:
-		righe += 1 + int(_lunghezza_visibile(r) * 10.0 / maxf(bw - 40, 100))
-	var bh := 156.0 + righe * 27.0
-	var x := (mw - bw) / 2
-	var y := ALTO + 70
+		righe += 1 + int(_lunghezza_visibile(r) * 8.6 / maxf(tw, 100))
+	var bh := maxf(118.0, 46.0 + righe * 22.0)
+	var x := 10.0
+	var y := fondo - bh - 10
+	if tutorial >= 0:
+		y = ALTO + 70
 	var g := int(b["g"])
 	var tinta: Color = Dati.COLORI[Regole.colori_di(S, g)[0]] if g >= 0 else ORO
-	var p := _pan(radice, x, y, bw, bh, Color(0.08, 0.09, 0.06, 0.97), ORO2, 3, 12)
-	_pan(p, 0, 0, 10, bh, tinta, Color(0, 0, 0, 0), 0, 4)
+	var p := _pan(radice, x, y, bw, bh, Color(0.08, 0.09, 0.06, 0.93), ORO2, 2, 10)
+	_pan(p, 0, 0, 8, bh, tinta, Color(0, 0, 0, 0), 0, 4)
 	var esiti := {"si": "risposta: sì, può essere qui", "no": "risposta: no, non può essere qui", "vinto": "TROVATA!"}
-	var tit: String = b["tit"]
-	_lab(p, 24, 12, bw - 40, tit, 26, ORO2, font_t)
 	var es: String = esiti.get(b["esito"], "")
 	if b["esito"] == "no" and b["sot"] == "ricerca":
 		es = "ricerca fallita"
+	var tit: String = b["tit"]
+	_lab(p, 20, 8, tw, tit, 21, ORO2, font_t)
 	if es != "":
-		_lab(p, 24, 48, bw - 40, es, 20, C_SI if b["esito"] != "no" else Color("ff9a7a"), font_m)
-	var r := _rtl(p, 24, 80, bw - 48, bh - 140, "\n".join(b["righe"]), 19, AVORIO)
+		var lt := font_t.get_string_size(tit, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+		_lab(p, 34 + lt, 11, tw - lt - 20, "-  " + es, 18, C_SI if b["esito"] != "no" else Color("ff9a7a"), font_m)
+	var r := _rtl(p, 20, 40, tw, bh - 44, "\n".join(b["righe"]), 17, AVORIO)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var auto := vista < 0 or _umani_locali() == 0 and not ospite
-	_btn(p, bw - 220, bh - 60, 200, 48, "Continua" if not auto else "Continua (%d)" % int(ceil(evento_t)), func():
+	_btn(p, bw - colb - 14, 10, colb, 52, "Continua" if not auto else "Continua (%d)" % int(ceil(evento_t)), func():
 		overlay = ""
 		_deduci()
 		sporco = true, VERDE, 21)
-	_btn(p, 24, bh - 60, 200, 48, "Non fermarti più", func():
+	_btn(p, bw - colb - 14, 70, colb, 36, "Non fermarti più", func():
 		pausa_turni = false
 		overlay = ""
 		_salva_impostazioni()
-		sporco = true, PANNELLO2, 17)
+		sporco = true, PANNELLO2, 16)
 
 func _ov_regole(w: float, h: float) -> void:
 	var pagine := Guida.pagine_regolamento()

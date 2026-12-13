@@ -16,7 +16,7 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
   indizi tutti diversi, una sola casella, ogni indizio serve, al massimo due indizi «su X o Y».
 - **Cursore «Esclusi» sopra la mappa** (0-100): rende trasparenti, in 2D e in 3D, le caselle escluse dalla
   deduzione insieme a tutto quello che c'è sopra (montagne, alberi, acqua, recinti, animali, strutture).
-- **Riquadro di fine turno** sopra la mappa: domanda o ricerca, risposte, cubi obbligati ed esito, con il pulsante
+- **Riquadro di fine turno** in una striscia in fondo alla mappa: domanda o ricerca, risposte, cubi obbligati ed esito, con il pulsante
   **Continua** (sulla TV prosegue da solo dopo qualche secondo; si può disattivare dal Menu).
 - **Vista 2D e 3D**. Nel 3D (rilievi disattivabili dal Menu) niente grafica delle tessere: caselle in rilievo del
   colore del terreno, montagne (diorama Meshy), foreste con gli alberi
