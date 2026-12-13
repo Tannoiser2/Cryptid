@@ -368,12 +368,14 @@ function disegna() {
   const testiIndizi = (priv.testi || []).map((t, i) => (miei.length > 1 ? `<b style="color:${COL[miei[i]]}">${NOMI[miei[i]]}:</b> ` : '') + esc(t)).join('<br>');
   let h = `<header><div class="disco" style="background:${colore}"></div><div class="chi">${esc(nomeG(io))}</div><div class="stato">${stato}</div></header>`;
   h += `<div class="indizio" id="indizio">${coperto ? '<span class="piccolo">Indizio coperto: tocca per vederlo</span>' : '<div class="etichetta">Il tuo indizio segreto</div>' + (testiIndizi || '...')}</div>`;
-  h += `<div class="schede"><button class="${scheda === 'mappa' ? 'attiva' : ''}" data-s="mappa">Mappa</button><button class="${scheda === 'taccuino' ? 'attiva' : ''}" data-s="taccuino">Taccuino</button></div>`;
+  h += `<div class="schede"><button class="${scheda === 'mappa' ? 'attiva' : ''}" data-s="mappa">Mappa</button><button class="${scheda === 'taccuino' ? 'attiva' : ''}" data-s="taccuino">Taccuino</button><button class="${scheda === 'diario' ? 'attiva' : ''}" data-s="diario">Diario</button></div>`;
   const A = analizza();
   if (scheda === 'mappa') {
     h += barraFiltri(A);
     h += `<div class="tabellone" id="mappa">${svgMappa()}</div>`;
     h += `<div class="azioni">${pannelloAzioni()}</div>`;
+  } else if (scheda === 'diario') {
+    h += `<div class="taccuino">${diario()}</div>`;
   } else {
     h += `<div class="taccuino">${taccuino()}</div>`;
   }
@@ -454,6 +456,43 @@ function taccuino() {
     h += `<div class="lista">${cand.map((id) => `<span data-ip="${k},${id}" class="${String(ip) === String(id) ? 'scelto' : ''}">${esc(INDIZI[id].corto)}</span>`).join('')}</div></div>`;
   }
   return h;
+}
+
+// diario diviso per turni (gli ultimi, dall'alto in basso; l'ultimo evidenziato)
+function blocchiDiario() {
+  const s = S();
+  const bl = [];
+  let cur = null, giro = 0;
+  const chi = (k) => `<b style="color:${COL[k]}">${esc(nomeColore(k))}</b>`;
+  const chiG = (g) => chi(coloriDi(g)[0]);
+  for (const e of s.reg) {
+    if (e.t === 'inizio') { cur = { tit: 'Condivisione iniziale', g: -1, r: [], esito: '' }; bl.push(cur); }
+    else if (e.t === 'domanda' || e.t === 'ricerca') {
+      if (e.g === s.primo || giro === 0) giro++;
+      cur = { tit: `Giro ${giro} - ${esc(nomeG(e.g))}`, g: e.g, r: [], esito: '', ric: e.t === 'ricerca' };
+      bl.push(cur);
+      cur.r.push(e.t === 'domanda' ? `Chiede a ${chiG(e.b)} in <b>${nomeCella(e.c)}</b> (${esc(descrivi(e.c).toLowerCase())})` : `<b class="cerca">Cerca la creatura in ${nomeCella(e.c)}</b> (${esc(descrivi(e.c).toLowerCase())})`);
+    } else if (e.t === 'pezzo' && cur) {
+      const c = nomeCella(e.c);
+      if (e.m === 'condivisione') cur.r.push(`${chi(e.k)}: cubo in <b>${c}</b>`);
+      else if (e.m === 'risposta') { cur.r.push(`${chi(e.k)}: ${e.cubo ? '<b>cubo</b> - non può essere qui' : 'disco - può essere qui'}`); if (e.cubo) cur.esito = 'no'; else if (!cur.esito) cur.esito = 'si'; }
+      else if (e.m === 'ricerca') cur.r.push(`${chi(e.k)} mette il disco sulla casella cercata`);
+      else if (e.m === 'disco_altrove') cur.r.push(`${chi(e.k)} aveva già un disco lì: ne mette uno in <b>${c}</b>`);
+      else if (e.m === 'obbligo') cur.r.push(`${chi(e.k)} deve mettere un cubo: <b>${c}</b>`);
+    } else if (e.t === 'passa' && cur) cur.r.push(`${chiG(e.g)} ha già un disco lì: passa`);
+    else if (e.t === 'vittoria' && cur) { cur.r.push(`<b class="cerca">Nessun cubo: ${esc(nomeG(e.g))} trova la creatura!</b>`); cur.esito = 'vinto'; }
+  }
+  return bl;
+}
+function diario() {
+  const bl = blocchiDiario();
+  const ultimi = bl.slice(-5);
+  const esiti = { si: ' - risposta: sì', no: ' - risposta: no', vinto: ' - TROVATA!' };
+  return ultimi.map((b, i) => {
+    const col = b.g >= 0 ? COL[coloriDi(b.g)[0]] : '#c9a24e';
+    let tit = b.tit + (b.ric && b.esito === 'no' ? ' - ricerca fallita' : (esiti[b.esito] || ''));
+    return `<div class="turno ${i === ultimi.length - 1 ? 'ultimo' : ''}" style="border-left-color:${col}"><div class="tt">${tit}</div>${b.r.map((x) => `<div>${x}</div>`).join('')}</div>`;
+  }).join('') + (bl.length > 5 ? `<div class="nota">Gli ultimi 5 turni di ${bl.length}: il diario completo è sulla TV.</div>` : '');
 }
 
 function tocca(c) {

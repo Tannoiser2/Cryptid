@@ -14,7 +14,11 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
 - **Mappa con le 6 tessere originali** (dal modulo TTS), montate e girate a caso come nell'app ufficiale;
   pietre erette e capanne in quattro colori. Il generatore è quello del modulo «Scripted Edition»:
   indizi tutti diversi, una sola casella, ogni indizio serve, al massimo due indizi «su X o Y».
-- **Vista 2D e 3D** (tessere, strutture in rilievo, cubi e dischi fermi sul tavolo, luce morbida).
+- **Vista 2D e 3D**. Nel 3D (rilievi disattivabili dal Menu): montagne (diorama Meshy), foreste con gli alberi
+  di Ambush, acqua e palude animate (con canne), **orso** e **puma** sui loro territori chiusi da **recinti**
+  (palizzata rossiccia per il puma, staccionata scura a tratti per l'orso), **menhir** per le pietre erette e
+  **villaggio** per le capanne, con base e bandierina del colore della struttura. Cubi e dischi fermi sul tavolo,
+  luce morbida.
   Mouse: trascina = sposta, rotella = zoom, tasto destro = ruota (nel 3D anche inclina).
   iPad e telefoni: un dito sposta, due dita zoom, rotazione nel verso delle dita e (nel 3D) inclinazione.
 - **Taccuino con deduzione automatica**: per ogni cercatore gli indizi ancora possibili e quelli esclusi,
@@ -33,6 +37,9 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
   Entro 1/2/3, Con il NON) e quanto attenuare gli esagoni esclusi. Toccando una casella il telefono dice chi
   la esclude e perché. Calcoli fatti sul telefono (`web/js/filtri.js`, identici al motore del gioco).
 - **Salvataggio** automatico (sul dispositivo e su Firebase) e ripresa dal menu.
+- **Diario per turni**: un riquadro per turno (condivisione iniziale, poi «Giro N - giocatore»), dall'alto in
+  basso, con il colore di chi gioca, la domanda o la ricerca, le risposte, i cubi obbligati e l'esito; l'ultimo
+  turno è evidenziato. Finestra con tutto il diario a pagine e diario anche sul telefono.
 - **Tutorial passo passo** in 12 lezioni sulla mappa vera, **Consiglio** a ogni decisione (partita guidata),
   **regolamento** completo in italiano (11 pagine con strategia), **aiuti** come nel regolamento,
   **replay finale** continuo.
@@ -48,6 +55,9 @@ Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca)
 - `scripts/guida.gd` pagine del regolamento e lezioni del tutorial
 - `web/` pagina del gioco, ponte JavaScript con Firebase, pagina dei telefoni
 - `tools/prepara_grafica.py` ricava tessere, modelli e copertina dal modulo TTS estratto
+- `tools/fbx_in_glb.gd`, `tools/importa_meshy.py` conversione e alleggerimento dei modelli Meshy
+  (montagna, menhir, villaggio, orso, puma in `assets/modelli/`); trame degli alberi da Ambush in `assets/trame3d/`
+- `scripts/rilievi3d.gd`, `scripts/acqua3d.gdshader` gli elementi in rilievo della vista 3D
 - `tools/costruisci_web.sh` esportazione web; `tools/controlla_glifi.py` controllo dei caratteri dei font;
   `tools/foto.sh` screenshot
 

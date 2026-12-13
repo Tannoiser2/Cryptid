@@ -30,6 +30,8 @@ var mesh_capanna: Mesh
 var mesh_pietra: Mesh
 var mesh_disco: Mesh
 var _chiave_mappa := ""
+var rilievi := true
+var nodo_rilievi: Rilievi3D
 var _chiave_pezzi := ""
 
 var bersaglio := Vector3.ZERO
@@ -86,6 +88,8 @@ func _ready() -> void:
 	radice_tessere = Node3D.new()
 	radice_str = Node3D.new()
 	radice_pezzi = Node3D.new()
+	nodo_rilievi = Rilievi3D.new()
+	mondo.add_child(nodo_rilievi)
 	mondo.add_child(radice_tessere)
 	mondo.add_child(radice_str)
 	mondo.add_child(radice_pezzi)
@@ -108,6 +112,12 @@ func imposta(stato: Dictionary) -> void:
 	S = stato
 	aggiorna()
 
+func imposta_rilievi(v: bool) -> void:
+	rilievi = v
+	_chiave_mappa = ""
+	_chiave_pezzi = ""
+	aggiorna()
+
 func adatta() -> void:
 	bersaglio = Vector3.ZERO
 	yaw = 0.0
@@ -116,7 +126,7 @@ func adatta() -> void:
 	_camera()
 
 func aggiorna() -> void:
-	if S.is_empty() or mondo == null:
+	if S.is_empty() or mondo == null or not visible:
 		return
 	var ch := JSON.stringify(S["mappa"])
 	if ch != _chiave_mappa:
@@ -162,6 +172,11 @@ func _costruisci_mappa() -> void:
 		bordo.material_override = mb
 		bordo.position = mi.position + Vector3(0, -0.03, 0)
 		radice_tessere.add_child(bordo)
+	if rilievi:
+		nodo_rilievi.costruisci(S)
+		return
+	for n in nodo_rilievi.get_children():
+		n.queue_free()
 	var celle := Regole.celle(S)
 	for c in 108:
 		var ce: Dictionary = celle[c]
@@ -202,7 +217,7 @@ func _costruisci_pezzi() -> void:
 	for p in S["pezzi"]:
 		var c := int(p["c"])
 		var k := int(p["k"])
-		var pos2 := Mappa2D.posto_pezzo(Vector2.ZERO, k, nk) / 100.0
+		var pos2 := Mappa2D.posto_pezzo(Vector2.ZERO, k, nk) / 100.0 * (1.25 if rilievi else 1.0)
 		var base := centro(c) + Vector3(pos2.x, 0, pos2.y)
 		var mi := MeshInstance3D.new()
 		var m := StandardMaterial3D.new()
@@ -227,11 +242,11 @@ func _costruisci_sopra() -> void:
 	var n := 0
 	for c in 108:
 		var col := Color(0.04, 0.05, 0.03, sbiadisci)
-		var h := 0.012
+		var h := 0.05
 		if evidenzia.has(c):
 			var e: Color = evidenzia[c]
 			col = Color(e.r, e.g, e.b, 0.38)
-			h = 0.016
+			h = 0.055
 		elif not Regole.m_ha(escluse, c):
 			continue
 		var cc := centro(c) + Vector3(0, h, 0)
@@ -259,7 +274,7 @@ func _costruisci_sopra() -> void:
 	if selezionata >= 0:
 		var s2 := SurfaceTool.new()
 		s2.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var cc := centro(selezionata) + Vector3(0, 0.02, 0)
+		var cc := centro(selezionata) + Vector3(0, 0.06, 0)
 		for i in 6:
 			var a1 := deg_to_rad(60.0 * i)
 			var a2 := deg_to_rad(60.0 * (i + 1))

@@ -113,6 +113,7 @@ func _ready() -> void:
 		aiuto_ded = int(ji.get("ded", 1))
 		sbiadisci = float(ji.get("sb", 0.55))
 		avvisi_dedotti = bool(ji.get("avvisi", true))
+		mappa3d.rilievi = bool(ji.get("rilievi", true))
 	posti_cfg = [
 		{"nome": "Stefano", "tipo": "umano", "livello": 1},
 		{"nome": "Ada", "tipo": "ia", "livello": 1},
@@ -155,7 +156,7 @@ func _cambio_dimensioni() -> void:
 	sporco = true
 
 func _salva_impostazioni() -> void:
-	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti})
+	var j := JSON.stringify({"3d": vista3d, "ded": aiuto_ded, "sb": sbiadisci, "avvisi": avvisi_dedotti, "rilievi": mappa3d.rilievi})
 	if rete.web:
 		rete.salva("cryptid_impostazioni", j)
 	else:
@@ -1507,10 +1508,7 @@ func _pannello_destro(p: Control, dw: float, mh: float) -> void:
 		_btn(dp, cw - 104, 4, 96, 28, "Tutto", func():
 			overlay = "diario"
 			sporco = true, PANNELLO2, 15)
-		var righe := _righe_diario()
-		var nmax := int((dh - 40) / 22)
-		var ultime: Array = righe.slice(maxi(0, righe.size() - nmax))
-		_rtl(dp, 10, 34, cw - 20, dh - 38, "\n".join(ultime), 16, Color(0.85, 0.83, 0.76))
+		_disegna_blocchi(dp, 6, 34, cw - 12, dh - 40, _blocchi_diario(), 1)
 
 func _umani_locali() -> int:
 	if ospite:
@@ -1606,6 +1604,109 @@ func _azioni(az: Control, cw: float, ah: float) -> void:
 		elif S["gioc"][a]["tipo"] in ["telefono", "casa"]:
 			t = "Aspetto la mossa di %s..." % Regole.nome(S, a)
 		_rtl(az, 12, y + 30, cw - 24, 60, t, 17, GRIGIO)
+
+## il diario diviso per turni: {"tit", "g", "righe": [testo BBCode], "esito": "si"/"no"/"vinto"/""}
+func _blocchi_diario() -> Array:
+	var bl := []
+	var cur := {}
+	var giro := 0
+	var primo := int(S["primo"])
+	for e in S["reg"]:
+		var g := int(e.get("g", -1))
+		match e["t"]:
+			"inizio":
+				cur = {"tit": "Condivisione iniziale", "sot": "comincia %s, due cubi a testa" % Regole.nome(S, g), "g": -1, "righe": [], "esito": ""}
+				bl.append(cur)
+			"domanda", "ricerca":
+				if g == primo or giro == 0:
+					giro += 1
+				cur = {"tit": "Giro %d - %s" % [giro, Regole.nome(S, g)], "sot": "", "g": g, "righe": [], "esito": ""}
+				bl.append(cur)
+				if e["t"] == "domanda":
+					cur["righe"].append("Chiede a %s in [b]%s[/b] (%s)" % [_nome_col(int(e["b"])), Regole.nome_cella(int(e["c"])), Regole.descrivi_cella(S, int(e["c"])).to_lower()])
+				else:
+					cur["righe"].append("[color=#ffb070][b]Cerca la creatura in %s[/b][/color] (%s)" % [Regole.nome_cella(int(e["c"])), Regole.descrivi_cella(S, int(e["c"])).to_lower()])
+					cur["sot"] = "ricerca"
+			"pezzo":
+				if cur.is_empty():
+					continue
+				var k := int(e["k"])
+				var chi := "[color=#%s]%s[/color]" % [Dati.COLORI[k].lightened(0.15).to_html(false), Regole.nome_colore(S, k)]
+				var cel := Regole.nome_cella(int(e["c"]))
+				match str(e.get("m", "")):
+					"condivisione":
+						cur["righe"].append("%s: cubo in [b]%s[/b] (%s)" % [chi, cel, Regole.descrivi_cella(S, int(e["c"])).to_lower()])
+					"risposta":
+						if e["cubo"]:
+							cur["righe"].append("%s: [b]cubo[/b] - non può essere qui" % chi)
+							cur["esito"] = "no"
+						else:
+							cur["righe"].append("%s: disco - può essere qui" % chi)
+							if cur["esito"] == "":
+								cur["esito"] = "si"
+					"ricerca":
+						cur["righe"].append("%s mette il suo disco sulla casella cercata" % chi)
+					"disco_altrove":
+						cur["righe"].append("%s aveva già un disco lì: ne mette uno in [b]%s[/b]" % [chi, cel])
+					"obbligo":
+						cur["righe"].append("%s deve mettere un cubo: [b]%s[/b] (%s)" % [chi, cel, Regole.descrivi_cella(S, int(e["c"])).to_lower()])
+			"passa":
+				if not cur.is_empty():
+					cur["righe"].append("%s ha già un disco lì: passa" % _nome_col(g))
+			"vittoria":
+				if not cur.is_empty():
+					cur["righe"].append("[color=#f0d38a][b]Nessun cubo: %s trova la creatura![/b][/color]" % Regole.nome(S, g))
+					cur["esito"] = "vinto"
+	return bl
+
+func _nome_col(g: int) -> String:
+	var k: int = Regole.colori_di(S, g)[0]
+	return "[color=#%s]%s[/color]" % [Dati.COLORI[k].lightened(0.15).to_html(false), Regole.nome(S, g)]
+
+func _altezza_blocco(b: Dictionary, cw: float) -> float:
+	var righe := 0
+	for r in b["righe"]:
+		righe += 1 + int(_lunghezza_visibile(r) * 8.2 / maxf(cw - 26, 100))
+	return 30.0 + righe * 20.0 + 6.0
+
+func _lunghezza_visibile(t: String) -> int:
+	var re := RegEx.new()
+	re.compile("\\[[^\\]]*\\]")
+	return re.sub(t, "", true).length()
+
+func _blocco(padre: Control, x: float, y: float, w: float, b: Dictionary, ultimo: bool) -> float:
+	var hb := _altezza_blocco(b, w)
+	var g := int(b["g"])
+	var tinta: Color = Dati.COLORI[Regole.colori_di(S, g)[0]] if g >= 0 else ORO
+	var sf := Color(0.14, 0.15, 0.11) if not ultimo else Color(0.22, 0.21, 0.13)
+	var p := _pan(padre, x, y, w, hb, sf, ORO2 if ultimo else Color(0.27, 0.28, 0.21), 2 if ultimo else 1, 6)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fascia := _pan(p, 0, 0, 7, hb, tinta, Color(0, 0, 0, 0), 0, 3)
+	fascia.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var esiti := {"si": "  -  risposta: sì", "no": "  -  risposta: no", "vinto": "  -  TROVATA!"}
+	var tit: String = b["tit"] + esiti.get(b["esito"], "")
+	if b["esito"] == "no" and b["sot"] == "ricerca":
+		tit = b["tit"] + "  -  ricerca fallita"
+	_lab(p, 16, 4, w - 24, tit, 17, ORO2 if ultimo else AVORIO, font_m)
+	if b["sot"] != "" and b["sot"] != "ricerca":
+		_lab(p, 16 + minf(font_m.get_string_size(tit, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 10, w * 0.6), 6, w * 0.4 - 20, b["sot"], 14, GRIGIO)
+	var r := _rtl(p, 16, 28, w - 24, hb - 30, "\n".join(b["righe"]), 15, Color(0.86, 0.84, 0.77))
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return hb
+
+## disegna gli ultimi blocchi che entrano nello spazio, in ordine dall'alto in basso; l'ultimo è evidenziato
+func _disegna_blocchi(padre: Control, x: float, y: float, w: float, h: float, bl: Array, _col: int) -> void:
+	var scelti := []
+	var tot := 0.0
+	for i in range(bl.size() - 1, -1, -1):
+		var hb := _altezza_blocco(bl[i], w) + 5
+		if tot + hb > h and not scelti.is_empty():
+			break
+		scelti.push_front(bl[i])
+		tot += hb
+	var yy := y
+	for i in scelti.size():
+		yy += _blocco(padre, x, yy, w, scelti[i], i == scelti.size() - 1) + 5
 
 func _righe_diario() -> Array:
 	var r := []
@@ -1860,17 +1961,55 @@ func _ov_fine(w: float, h: float) -> void:
 		sporco = true, PANNELLO2, 20)
 
 func _ov_diario(w: float, h: float) -> void:
-	var p := _finestra(w, h, 900, 900, "Diario della partita")
-	var righe := _righe_diario()
-	var ph := p.size.y
-	var nmax := int((ph - 90) / 23)
-	var col := 1 if righe.size() <= nmax else 2
+	var p := _finestra(w, h, 1300, 940, "Diario della partita")
 	var pw := p.size.x
-	var cw := (pw - 40 - (col - 1) * 10) / col
-	var ultime: Array = righe.slice(maxi(0, righe.size() - nmax * col))
-	for c in col:
-		var parte := ultime.slice(c * nmax, (c + 1) * nmax)
-		_rtl(p, 20 + c * (cw + 10), 70, cw, ph - 80, "\n".join(parte), 16)
+	var ph := p.size.y
+	var col := 3 if pw > 1100 else 2 if pw > 700 else 1
+	var bl := _blocchi_diario()
+	var pagina := int(overlay_dati.get("pag", 0))
+	# dalla fine all'indietro: pagina 0 = gli ultimi turni
+	var cw := (pw - 40 - (col - 1) * 12) / col
+	var alt := ph - 140
+	var fine := bl.size()
+	for k in pagina:
+		fine -= _quanti_entrano(bl.slice(0, fine), alt, col, cw)
+	fine = maxi(fine, 0)
+	var n := _quanti_entrano(bl.slice(0, fine), alt, col, cw)
+	var parte := bl.slice(maxi(0, fine - n), fine)
+	var x := 20.0
+	var y := 70.0
+	var colonna := 0
+	for i in parte.size():
+		var hb := _altezza_blocco(parte[i], cw)
+		if y + hb > 70 + alt and colonna < col - 1:
+			colonna += 1
+			x += cw + 12
+			y = 70.0
+		_blocco(p, x, y, cw, parte[i], i == parte.size() - 1 and pagina == 0)
+		y += hb + 6
+	_btn(p, 20, ph - 62, 220, 46, "Turni precedenti", func():
+		overlay_dati["pag"] = pagina + 1
+		sporco = true, PANNELLO2, 18, fine - n > 0)
+	_btn(p, 250, ph - 62, 220, 46, "Turni successivi", func():
+		overlay_dati["pag"] = maxi(0, pagina - 1)
+		sporco = true, PANNELLO2, 18, pagina > 0)
+	_lab(p, 490, ph - 52, pw - 510, "Turni %d-%d di %d, dall'alto in basso e da sinistra a destra" % [maxi(0, fine - n) + 1, fine, bl.size()], 17, GRIGIO)
+
+## quanti blocchi (dalla fine) entrano in col colonne alte alt
+func _quanti_entrano(bl: Array, alt: float, col: int, cw: float) -> int:
+	var tot := 0.0
+	var colonna := 0
+	var n := 0
+	for i in range(bl.size() - 1, -1, -1):
+		var hb := _altezza_blocco(bl[i], cw) + 6
+		if tot + hb > alt:
+			colonna += 1
+			tot = 0.0
+			if colonna >= col:
+				break
+		tot += hb
+		n += 1
+	return maxi(n, 1) if not bl.is_empty() else 0
 
 func _ov_colore(w: float, h: float) -> void:
 	var p := _finestra(w, h, 560, 260, "Di che colore?")
@@ -1907,7 +2046,7 @@ func _ov_aiuto(w: float, h: float) -> void:
 		sporco = true, VERDE, 20, not resta.is_empty() and not ospite and S.has("seme"))
 
 func _ov_menu_partita(w: float, h: float) -> void:
-	var p := _finestra(w, h, 560, 560, "Menu")
+	var p := _finestra(w, h, 560, 630, "Menu")
 	var pw := p.size.x
 	var y := 80.0
 	_btn(p, 30, y, pw - 60, 56, "Torna alla partita", func():
@@ -1917,6 +2056,11 @@ func _ov_menu_partita(w: float, h: float) -> void:
 	_btn(p, 30, y, pw - 60, 56, "Coordinate sulla mappa: " + ("sì" if mappa2d.mostra_coord else "no"), func():
 		mappa2d.mostra_coord = not mappa2d.mostra_coord
 		mappa2d.queue_redraw()
+		sporco = true, PANNELLO2, 20)
+	y += 68
+	_btn(p, 30, y, pw - 60, 56, "Rilievi nella vista 3D: " + ("sì" if mappa3d.rilievi else "no"), func():
+		mappa3d.imposta_rilievi(not mappa3d.rilievi)
+		_salva_impostazioni()
 		sporco = true, PANNELLO2, 20)
 	y += 68
 	_btn(p, 30, y, pw - 60, 56, "Taccuino e deduzione", func():
@@ -1962,7 +2106,7 @@ func _prova(cosa: String) -> void:
 		_crea_stanza()
 		return
 	match cosa:
-		"partita", "taccuino", "fine", "3d", "dedotto", "regole", "tutorial", "nuova", "due":
+		"partita", "taccuino", "fine", "3d", "dedotto", "regole", "tutorial", "nuova", "due", "diario":
 			if cosa == "tutorial":
 				_avvia_tutorial()
 			elif cosa == "nuova":
@@ -1975,7 +2119,7 @@ func _prova(cosa: String) -> void:
 					aiuto_ded = 2
 				_nuova_partita()
 				# un po' di partita automatica
-				var passi := 14 if cosa != "fine" else 400
+				var passi := 14 if not cosa in ["fine", "diario"] else (400 if cosa == "fine" else 34)
 				for i in passi:
 					if S["fase"] == "fine":
 						break
@@ -1983,11 +2127,17 @@ func _prova(cosa: String) -> void:
 					Regole.applica(S, IA.scegli(S, 1))
 				_dopo_mossa()
 				sel = 40
+			if cosa == "diario":
+				overlay = "diario"
 			if cosa == "taccuino":
 				overlay = "taccuino"
 				taccuino_k = 1
 			if cosa == "3d":
 				vista3d = true
+				if par.has("dist"):
+					mappa3d.dist = float(par["dist"])
+					mappa3d.pitch = deg_to_rad(float(par.get("incl", "45")))
+					mappa3d._camera()
 			if cosa == "regole":
 				overlay = "regole"
 				pagina_regole = 2

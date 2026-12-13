@@ -1,0 +1,468 @@
+class_name Rilievi3D
+extends Node3D
+## Gli elementi in rilievo della mappa 3D:
+## - montagne (diorama Meshy), foreste (gli alberi procedurali di Ambush), acqua e palude animate (con canne),
+## - orso e puma sui loro territori, delimitati da recinti (palizzata rossiccia per il puma, staccionata scura
+##   a tratti per l'orso, come i bordi stampati sulle tessere),
+## - pietre erette (menhir Meshy) e capanne abbandonate (villaggio Meshy) con base e bandierina del loro colore.
+## Gli elementi restano dentro un raggio di circa mezza casella: cubi e dischi stanno sull'anello esterno.
+
+const DIR_TRAME := "res://assets/trame3d/"
+
+var _trame := {}
+var _mesh_alberi: Array = []
+var _mesh_ciuffo: Mesh
+var _mat_acqua: ShaderMaterial
+var _mat_palude: ShaderMaterial
+
+var _centrale := {}   # caselle dove stanno gli animali (niente montagne o alberi sopra)
+
+func costruisci(S: Dictionary) -> void:
+	for n in get_children():
+		n.queue_free()
+	var celle := Regole.celle(S)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(hash(JSON.stringify(S["mappa"])))
+	_centrale = {}
+	_territori(celle, rng)
+	_montagne(celle, rng)
+	_foreste(celle, rng)
+	_acque(celle, rng)
+	_strutture(celle, rng)
+
+static func centro(c: int) -> Vector3:
+	return Mappa3D.centro(c)
+
+# ------------------------------------------------------------------ montagne
+
+func _montagne(celle: Array, rng: RandomNumberGenerator) -> void:
+	var scena: PackedScene = load("res://assets/modelli/montagna.glb")
+	for c in Regole.NC:
+		if celle[c]["t"] != "M" or celle[c]["st"] != "N" or _centrale.has(c):
+			continue
+		var n := scena.instantiate()
+		var s := rng.randf_range(1.35, 1.5)
+		n.scale = Vector3(s, s * rng.randf_range(1.0, 1.3), s)
+		n.rotation.y = rng.randf() * TAU
+		n.position = centro(c) + Vector3(0, 0.0, 0)
+		add_child(n)
+		_morbido(n)
+
+## i modelli Meshy escono un po' lucidi: niente riflessi bruciati
+func _morbido(n: Node) -> void:
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat is BaseMaterial3D:
+				var b: BaseMaterial3D = mat.duplicate()
+				b.metallic = 0.0
+				b.roughness = 0.9
+				b.metallic_specular = 0.2
+				b.albedo_color = Color(0.9, 0.9, 0.88)
+				mi.set_surface_override_material(i, b)
+
+# ------------------------------------------------------------------ foreste (alberi di Ambush)
+
+func _foreste(celle: Array, rng: RandomNumberGenerator) -> void:
+	if _mesh_alberi.is_empty():
+		var mf := _mat_foglie("foglie")
+		var mc := _mat_trama("corteccia", Color(0.9, 0.88, 0.85), 0.95)
+		for f in 3:
+			_mesh_alberi.append(_mesh_albero(f, mc, mf))
+	var liste := [[], [], []]
+	for c in Regole.NC:
+		if celle[c]["t"] != "F" or _centrale.has(c):
+			continue
+		var cc := centro(c)
+		var n := 6 if celle[c]["st"] == "N" else 3
+		for k in n:
+			var a := TAU * k / n + rng.randf_range(-0.4, 0.4)
+			var r := 0.18 + rng.randf() * 0.3 if k > 0 else 0.0
+			if celle[c]["st"] != "N":
+				r = 0.42 + rng.randf() * 0.08
+			var h := rng.randf_range(0.55, 0.8)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(h, h, h))
+			liste[rng.randi() % 3].append(Transform3D(b, cc + Vector3(cos(a) * r, 0, sin(a) * r)))
+	for f in 3:
+		if liste[f].is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mesh_alberi[f]
+		mm.instance_count = liste[f].size()
+		for i in liste[f].size():
+			mm.set_instance_transform(i, liste[f][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		add_child(mi)
+
+func _trama(nome: String) -> Texture2D:
+	if not _trame.has(nome):
+		var p := DIR_TRAME + nome + ".png"
+		_trame[nome] = load(p) if ResourceLoader.exists(p) else null
+	return _trame[nome]
+
+func _mat_trama(nome: String, tinta := Color.WHITE, ruvido := 0.92) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _trama(nome + "_c")
+	m.albedo_color = tinta
+	m.roughness = ruvido
+	var n := _trama(nome + "_n")
+	if n != null:
+		m.normal_enabled = true
+		m.normal_texture = n
+		m.normal_scale = 0.8
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+func _mat_foglie(nome: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _trama(nome)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.85
+	m.albedo_color = Color(0.82, 0.9, 0.72)
+	m.backlight_enabled = true
+	m.backlight = Color(0.25, 0.32, 0.12)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+## albero alto 1 (chioma larga circa 0.84): tronco e rami con corteccia, chioma di ciuffi (come in Ambush)
+func _mesh_albero(forma: int, mat_c: Material, mat_f: Material) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 700 + forma * 31
+	var legno := SurfaceTool.new()
+	legno.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var chioma_c := Vector3(rng.randf_range(-0.03, 0.03), [0.62, 0.66, 0.58][forma], rng.randf_range(-0.03, 0.03))
+	var raggi: Vector3 = [Vector3(0.42, 0.34, 0.42), Vector3(0.36, 0.38, 0.36), Vector3(0.46, 0.3, 0.44)][forma]
+	var cima_tronco := Vector3(chioma_c.x * 0.5, 0.5, chioma_c.z * 0.5)
+	_ramo(legno, Vector3.ZERO, cima_tronco, 0.05, 0.03, 7)
+	for k in 5:
+		var a := TAU * k / 5.0 + rng.randf_range(-0.4, 0.4)
+		var da := cima_tronco.lerp(Vector3.ZERO, rng.randf_range(0.05, 0.3))
+		var verso := chioma_c + Vector3(cos(a) * raggi.x * 0.7, rng.randf_range(-0.05, 0.15), sin(a) * raggi.z * 0.7)
+		_ramo(legno, da, verso, 0.022, 0.008, 5)
+	var foglie := SurfaceTool.new()
+	foglie.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 46:
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.7, 1), rng.randf_range(-1, 1)).normalized()
+		var r := pow(rng.randf(), 0.35)
+		var pos := chioma_c + Vector3(dir.x * raggi.x, dir.y * raggi.y, dir.z * raggi.z) * r
+		var lato := rng.randf_range(0.24, 0.34)
+		var quad := rng.randi() % 4
+		var uv0 := Vector2((quad % 2) * 0.5, (quad / 2) * 0.5)
+		for piano in 2:
+			var asse_u := Vector3(cos(rng.randf() * TAU), 0, sin(rng.randf() * TAU)).normalized()
+			var asse_v := asse_u.cross(Vector3(rng.randf_range(-0.6, 0.6), 1, rng.randf_range(-0.6, 0.6)).normalized()).normalized()
+			if piano == 1:
+				asse_v = Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3)) + asse_u.cross(Vector3.UP).normalized()
+				asse_v = asse_v.normalized()
+				asse_u = asse_u.rotated(asse_v, PI / 2.0)
+			var vs := [pos - asse_u * lato / 2 - asse_v * lato / 2, pos + asse_u * lato / 2 - asse_v * lato / 2,
+					pos + asse_u * lato / 2 + asse_v * lato / 2, pos - asse_u * lato / 2 + asse_v * lato / 2]
+			var uvs := [uv0, uv0 + Vector2(0.5, 0), uv0 + Vector2(0.5, 0.5), uv0 + Vector2(0, 0.5)]
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				for q in t:
+					var vtx: Vector3 = vs[q]
+					foglie.set_normal(((vtx - chioma_c) / raggi + Vector3(0, 0.35, 0)).normalized())
+					foglie.set_uv(uvs[q])
+					foglie.add_vertex(vtx)
+	legno.generate_tangents()
+	var mesh := legno.commit()
+	mesh.surface_set_material(0, mat_c)
+	foglie.commit(mesh)
+	mesh.surface_set_material(1, mat_f)
+	return mesh
+
+func _ramo(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, lati: int) -> void:
+	var asse := (b - a).normalized()
+	var u := asse.cross(Vector3.FORWARD if absf(asse.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	var v := asse.cross(u)
+	var lung := a.distance_to(b)
+	for i in lati:
+		var a0 := TAU * i / lati
+		var a1 := TAU * (i + 1) / lati
+		var d0 := u * cos(a0) + v * sin(a0)
+		var d1 := u * cos(a1) + v * sin(a1)
+		var p00 := a + d0 * r0
+		var p01 := a + d1 * r0
+		var p10 := b + d0 * r1
+		var p11 := b + d1 * r1
+		var u0 := float(i) / lati
+		var u1 := float(i + 1) / lati
+		var verts := [[p00, d0, Vector2(u0, 0)], [p10, d0, Vector2(u0, -lung * 3.0)], [p11, d1, Vector2(u1, -lung * 3.0)],
+				[p00, d0, Vector2(u0, 0)], [p11, d1, Vector2(u1, -lung * 3.0)], [p01, d1, Vector2(u1, 0)]]
+		if (p10 - p00).cross(p11 - p00).dot(d0 + d1) > 0:
+			verts = [verts[0], verts[2], verts[1], verts[3], verts[5], verts[4]]
+		for vv in verts:
+			st.set_normal(vv[1])
+			st.set_uv(vv[2])
+			st.add_vertex(vv[0])
+
+## ciuffo d'erba alta / canne: tre piani incrociati
+func _ciuffo() -> Mesh:
+	if _mesh_ciuffo:
+		return _mesh_ciuffo
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var a := PI * k / 3.0
+		var u := Vector3(cos(a), 0, sin(a)) * 0.08
+		var vs := [-u, u, u + Vector3(0, 0.2, 0), -u + Vector3(0, 0.2, 0)]
+		var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for t in [[0, 1, 2], [0, 2, 3]]:
+			for q in t:
+				st.set_normal(Vector3.UP)
+				st.set_uv(uvs[q])
+				st.add_vertex(vs[q])
+	_mesh_ciuffo = st.commit()
+	var m := _mat_foglie("erba")
+	m.albedo_color = Color(0.62, 0.66, 0.4)
+	_mesh_ciuffo.surface_set_material(0, m)
+	return _mesh_ciuffo
+
+# ------------------------------------------------------------------ acqua e palude
+
+func _acque(celle: Array, rng: RandomNumberGenerator) -> void:
+	if _mat_acqua == null:
+		_mat_acqua = ShaderMaterial.new()
+		_mat_acqua.shader = load("res://scripts/acqua3d.gdshader")
+		_mat_acqua.set_shader_parameter("palude", 0.0)
+		_mat_palude = ShaderMaterial.new()
+		_mat_palude.shader = load("res://scripts/acqua3d.gdshader")
+		_mat_palude.set_shader_parameter("palude", 1.0)
+	for tipo in ["W", "S"]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 0
+		var canne := []
+		for c in Regole.NC:
+			if celle[c]["t"] != tipo:
+				continue
+			n += 1
+			var cc := centro(c) + Vector3(0, 0.025, 0)
+			for i in 6:
+				var a1 := deg_to_rad(60.0 * i)
+				var a2 := deg_to_rad(60.0 * (i + 1))
+				for v in [cc, cc + Vector3(cos(a2), 0, sin(a2)) * 0.985, cc + Vector3(cos(a1), 0, sin(a1)) * 0.985]:
+					st.set_normal(Vector3.UP)
+					st.set_uv(Vector2(v.x, v.z))
+					st.add_vertex(v)
+			if tipo == "S":
+				for k in 7:
+					var a := rng.randf() * TAU
+					var r := 0.15 + rng.randf() * 0.32
+					var s := rng.randf_range(0.8, 1.5)
+					canne.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 1.4, s)), cc + Vector3(cos(a) * r, 0, sin(a) * r)))
+		if n == 0:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _mat_acqua if tipo == "W" else _mat_palude
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		if not canne.is_empty():
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _ciuffo()
+			mm.instance_count = canne.size()
+			for i in canne.size():
+				mm.set_instance_transform(i, canne[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			add_child(mmi)
+
+# ------------------------------------------------------------------ territori: recinti e animali
+
+const VICINI_PARI := [Vector2i(1, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1)]
+const VICINI_DISPARI := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+
+## i sei vicini nello stesso ordine dei lati (lato i tra gli angoli i e i+1, angolo i a 60*i gradi)
+static func vicino(c: int, lato: int) -> int:
+	var x := c / 9
+	var y := c % 9
+	# angoli a 0, 60, 120... gradi (z verso il basso): lato 0 = in basso a destra, 1 = in basso, 2 = in basso a sinistra,
+	# 3 = in alto a sinistra, 4 = in alto, 5 = in alto a destra
+	var d: Vector2i
+	var dispari := (x & 1) == 1
+	match lato:
+		0: d = Vector2i(1, 1) if dispari else Vector2i(1, 0)
+		1: d = Vector2i(0, 1)
+		2: d = Vector2i(-1, 1) if dispari else Vector2i(-1, 0)
+		3: d = Vector2i(-1, 0) if dispari else Vector2i(-1, -1)
+		4: d = Vector2i(0, -1)
+		5: d = Vector2i(1, 0) if dispari else Vector2i(1, -1)
+	var nx := x + d.x
+	var ny := y + d.y
+	if nx < 0 or nx >= 12 or ny < 0 or ny >= 9:
+		return -1
+	return nx * 9 + ny
+
+func _territori(celle: Array, rng: RandomNumberGenerator) -> void:
+	var visti := {}
+	for c in Regole.NC:
+		var an: String = celle[c]["a"]
+		if an == "N" or visti.has(c):
+			continue
+		# gruppo di caselle collegate dello stesso animale
+		var gruppo := [c]
+		visti[c] = true
+		var i := 0
+		while i < gruppo.size():
+			for l in 6:
+				var v := vicino(gruppo[i], l)
+				if v >= 0 and not visti.has(v) and celle[v]["a"] == an:
+					visti[v] = true
+					gruppo.append(v)
+			i += 1
+		_recinto(gruppo, an, celle)
+		# l'animale sulla casella più centrale del gruppo, se possibile senza strutture
+		var media := Vector3.ZERO
+		for g in gruppo:
+			media += centro(g)
+		media /= gruppo.size()
+		var meglio: int = gruppo[0]
+		var dmin := INF
+		for g in gruppo:
+			var d := centro(g).distance_to(media) + (1.0 if celle[g]["st"] != "N" else 0.0)
+			if d < dmin:
+				dmin = d
+				meglio = g
+		_centrale[meglio] = true
+		var scena: PackedScene = load("res://assets/modelli/%s.glb" % ("orso" if an == "B" else "puma"))
+		var n := scena.instantiate()
+		var s := 0.95 if an == "B" else 1.0
+		n.scale = Vector3(s, s, s)
+		n.rotation.y = rng.randf() * TAU
+		var alt := 0.0
+		n.position = centro(meglio) + Vector3(0, alt, 0)
+		add_child(n)
+		_morbido(n)
+
+func _recinto(gruppo: Array, an: String, celle: Array) -> void:
+	var legno := StandardMaterial3D.new()
+	legno.albedo_texture = _trama("corteccia_c")
+	legno.albedo_color = Color(0.72, 0.36, 0.26) if an == "C" else Color(0.32, 0.27, 0.22)
+	legno.roughness = 0.95
+	legno.uv1_triplanar = true
+	var pali := []
+	var travi := []
+	var dentro := {}
+	for g in gruppo:
+		dentro[g] = true
+	for g in gruppo:
+		var cc := centro(g)
+		for l in 6:
+			var v := vicino(g, l)
+			if v >= 0 and dentro.has(v):
+				continue
+			var a1 := deg_to_rad(60.0 * l)
+			var a2 := deg_to_rad(60.0 * (l + 1))
+			var p1 := cc + Vector3(cos(a1), 0, sin(a1)) * 0.9
+			var p2 := cc + Vector3(cos(a2), 0, sin(a2)) * 0.9
+			var tratti := 3
+			for k in tratti + 1:
+				pali.append(p1.lerp(p2, float(k) / tratti))
+			if an == "B":
+				# staccionata a tratti, come il bordo tratteggiato dell'orso
+				for k in tratti:
+					if k % 2 == 0:
+						travi.append([p1.lerp(p2, float(k) / tratti), p1.lerp(p2, float(k + 1) / tratti)])
+			else:
+				travi.append([p1, p2])
+	var mpali := MultiMesh.new()
+	mpali.transform_format = MultiMesh.TRANSFORM_3D
+	var palo := BoxMesh.new()
+	palo.size = Vector3(0.045, 0.2, 0.045)
+	palo.material = legno
+	mpali.mesh = palo
+	mpali.instance_count = pali.size()
+	for i in pali.size():
+		mpali.set_instance_transform(i, Transform3D(Basis.IDENTITY, pali[i] + Vector3(0, 0.1, 0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mpali
+	add_child(mi)
+	var mtravi := MultiMesh.new()
+	mtravi.transform_format = MultiMesh.TRANSFORM_3D
+	var trave := BoxMesh.new()
+	trave.size = Vector3(1.0, 0.025, 0.025)
+	trave.material = legno
+	mtravi.mesh = trave
+	mtravi.instance_count = travi.size() * 2
+	for i in travi.size():
+		var a: Vector3 = travi[i][0]
+		var b: Vector3 = travi[i][1]
+		var dir := b - a
+		var bas := Basis(Vector3.UP, atan2(-dir.z, dir.x)).scaled(Vector3(dir.length(), 1, 1))
+		for h in 2:
+			mtravi.set_instance_transform(i * 2 + h, Transform3D(bas, (a + b) / 2.0 + Vector3(0, 0.08 + 0.07 * h, 0)))
+	var mt := MultiMeshInstance3D.new()
+	mt.multimesh = mtravi
+	add_child(mt)
+
+# ------------------------------------------------------------------ strutture
+
+func _strutture(celle: Array, rng: RandomNumberGenerator) -> void:
+	var menhir: PackedScene = load("res://assets/modelli/menhir.glb")
+	var villaggio: PackedScene = load("res://assets/modelli/villaggio.glb")
+	for c in Regole.NC:
+		var ce: Dictionary = celle[c]
+		if ce["st"] == "N":
+			continue
+		var col: Color = Dati.TINTA_STR[ce["sc"]]
+		var cc := centro(c)
+		var base_alt := 0.0
+		# base del colore della struttura (ottagono per la pietra, triangolo per la capanna)
+		var base := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.radial_segments = 8 if ce["st"] == "O" else 3
+		cm.top_radius = 0.36
+		cm.bottom_radius = 0.4
+		cm.height = 0.06
+		base.mesh = cm
+		var mb := StandardMaterial3D.new()
+		mb.albedo_color = col if ce["sc"] != "W" else Color(0.88, 0.87, 0.84)
+		mb.roughness = 0.7
+		base.material_override = mb
+		base.position = cc + Vector3(0, 0.03 + base_alt, 0)
+		if ce["st"] == "O":
+			base.rotation.y = PI / 8.0
+		else:
+			base.rotation.y = -PI / 2.0
+		add_child(base)
+		var n: Node3D
+		if ce["st"] == "O":
+			n = menhir.instantiate()
+			n.scale = Vector3(0.95, 0.95, 0.95)
+		else:
+			n = villaggio.instantiate()
+			n.scale = Vector3(1.05, 1.05, 1.05)
+		n.rotation.y = rng.randf() * TAU
+		n.position = cc + Vector3(0, 0.06 + base_alt, 0)
+		add_child(n)
+		_morbido(n)
+		# bandierina del colore, ben visibile da lontano
+		var asta := MeshInstance3D.new()
+		var am := CylinderMesh.new()
+		am.top_radius = 0.012
+		am.bottom_radius = 0.012
+		am.height = 1.0
+		asta.mesh = am
+		var ma := StandardMaterial3D.new()
+		ma.albedo_color = Color(0.25, 0.2, 0.15)
+		asta.material_override = ma
+		var pa := cc + Vector3(0.36, 0.5 + base_alt, -0.22)
+		asta.position = pa
+		add_child(asta)
+		var drappo := MeshInstance3D.new()
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.24, 0.15, 0.012)
+		drappo.mesh = dm
+		var md := StandardMaterial3D.new()
+		md.albedo_color = mb.albedo_color
+		md.roughness = 0.8
+		drappo.material_override = md
+		drappo.position = pa + Vector3(0.12, 0.42, 0)
+		add_child(drappo)
