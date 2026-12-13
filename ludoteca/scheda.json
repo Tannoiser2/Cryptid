@@ -1,0 +1,12 @@
+{
+  "titolo": "Cryptid",
+  "sottotitolo": "deduzione e onesto depistaggio",
+  "descrizione": "Ogni criptozoologo ha un indizio segreto sull'habitat della creatura: messi insieme indicano una sola casella della mappa. Fai domande, leggi i cubi e i dischi degli altri e cerca per primo, rivelando il meno possibile del tuo indizio. Mappa con le tessere originali in 2D e 3D, gioco normale e avanzato, variante per due, avversari del computer di tre livelli, taccuino con deduzione automatica spiegata, partita online, TV e telefoni con l'indizio segreto sul telefono, tutorial passo passo, consigli, regolamento completo e replay finale.",
+  "online": true,
+  "sezione": "conversione",
+  "ordine": 199.9,
+  "bgg": 246784,
+  "generi": [
+    "Deduzione"
+  ]
+}

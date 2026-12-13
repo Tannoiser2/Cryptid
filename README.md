@@ -1,0 +1,60 @@
+# Cryptid - versione digitale
+
+Versione digitale in Godot 4.7 di **Cryptid** (Ruth Veevers e Hal Duncan, illustrazioni di Kwanchai Moriya,
+Osprey Games, 2018): un gioco di deduzione e di «onesto depistaggio». Ogni cercatore ha un indizio segreto
+sull'habitat della creatura; messi insieme gli indizi indicano una sola casella. Vince chi la trova per primo.
+
+Si gioca nel browser: <https://tannoiser2.github.io/Cryptid/> (e nella ludoteca).
+
+## Cosa c'è
+
+- **Regole complete**: gioco normale e avanzato (indizi con il NON, strutture nere), da 3 a 5 cercatori e
+  **variante ufficiale per due** (due indizi e due colori a testa). Condivisione iniziale, domande, ricerche,
+  cubi obbligatori, dischi spostati, tutti i principi fondamentali. Il computer garantisce l'onestà dei pezzi.
+- **Mappa con le 6 tessere originali** (dal modulo TTS), montate e girate a caso come nell'app ufficiale;
+  pietre erette e capanne in quattro colori. Il generatore è quello del modulo «Scripted Edition»:
+  indizi tutti diversi, una sola casella, ogni indizio serve, al massimo due indizi «su X o Y».
+- **Vista 2D e 3D** (tessere, strutture in rilievo, cubi e dischi fermi sul tavolo, luce morbida).
+  Mouse: trascina = sposta, rotella = zoom, tasto destro = ruota (nel 3D anche inclina).
+  iPad e telefoni: un dito sposta, due dita zoom, rotazione nel verso delle dita e (nel 3D) inclinazione.
+- **Taccuino con deduzione automatica**: per ogni cercatore gli indizi ancora possibili e quelli esclusi,
+  ognuno con il **motivo** (quale disco o cubo lo contraddice). Con la deduzione **completa** usa anche le
+  garanzie del gioco. Quando un indizio diventa certo compare l'avviso con il ragionamento; le caselle che non
+  possono più essere l'habitat vengono **sbiadite** (quanto, lo scegli tu).
+- **Avversari del computer** (Facile, Normale, Esperto): elencano le combinazioni di indizi compatibili con
+  i pezzi, fanno la domanda che divide meglio le possibilità, cercano quando sono sicuri e mettono i cubi
+  dove depistano di più (consigli dei giocatori esperti e dei risolutori di Cryptid in rete).
+- **Partita online** (link da mandare agli amici: ognuno vede solo il suo indizio) e **TV e telefoni**
+  (QR code: mappa sulla TV, sul telefono l'indizio segreto, la piccola mappa per le mosse, la conferma delle
+  risposte e il taccuino), con Firebase (progetto comune della ludoteca, radice `cryptid`, regola comune).
+- **Salvataggio** automatico (sul dispositivo e su Firebase) e ripresa dal menu.
+- **Tutorial passo passo** in 12 lezioni sulla mappa vera, **Consiglio** a ogni decisione (partita guidata),
+  **regolamento** completo in italiano (11 pagine con strategia), **aiuti** come nel regolamento,
+  **replay finale** continuo.
+
+## Struttura
+
+- `scripts/dati.gd` tessere, territori, i 48 indizi, colori
+- `scripts/regole.gd` motore: mappa, generatore, mosse, fasi
+- `scripts/deduzione.gd` indizi possibili, motivi, combinazioni, caselle escluse
+- `scripts/ia.gd` giocatore artificiale
+- `scripts/main.gd` interfaccia (menu, tavolo, taccuino, online, tutorial, regolamento, replay)
+- `scripts/mappa2d.gd`, `scripts/mappa3d.gd` la mappa; `scripts/tocco_mappa.gd` i gesti con le dita
+- `scripts/guida.gd` pagine del regolamento e lezioni del tutorial
+- `web/` pagina del gioco, ponte JavaScript con Firebase, pagina dei telefoni
+- `tools/prepara_grafica.py` ricava tessere, modelli e copertina dal modulo TTS estratto
+- `tools/costruisci_web.sh` esportazione web; `tools/controlla_glifi.py` controllo dei caratteri dei font;
+  `tools/foto.sh` screenshot
+
+## Pubblicazione
+
+Il workflow `Pubblica` parte solo a mano (Actions → Pubblica → Run workflow) oppure con un commit che
+contiene `[pubblica]` nel messaggio. Alla ludoteca privata su Cloudflare pensa il repository della ludoteca.
+
+## Prove
+
+    godot --headless --path . --script res://tests/sim.gd -- 12 1 0      # partite IA contro IA (livello normale)
+    godot --headless --path . --script res://tests/sim.gd -- 12 -1 1     # livelli misti, gioco avanzato
+    godot --headless --path . --script res://tests/interfaccia.gd        # partite complete dall'interfaccia
+    godot --headless --path . --script res://tests/lezioni.gd            # il tutorial si può completare
+    python3 tools/controlla_glifi.py

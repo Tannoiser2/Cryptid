@@ -1,0 +1,52 @@
+/* Il telefono di Cryptid: taccuino da campo del criptozoologo. Niente scorrimento. */
+@font-face { font-family: 'Elite'; src: url('../font/SpecialElite-Regular.ttf'); }
+@font-face { font-family: 'Barlow'; src: url('../font/BarlowSemiCondensed-Medium.ttf'); }
+:root { --notte: #10130d; --pannello: #1b1f16; --oro: #c9a24e; --oro2: #f0d38a; --avorio: #f1ead8; --carta: #e9dfc4; --inchiostro: #2a2418;
+  --grigio: #9c9a8c; --rosso: #a8402f; --verde: #4f7f3c; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--notte); color: var(--avorio); font-family: 'Barlow', sans-serif;
+  overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#app { height: 100dvh; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.bottone { font-family: 'Barlow'; font-weight: 700; font-size: 18px; color: var(--avorio); background: var(--pannello); border: 2px solid var(--oro);
+  border-radius: 8px; padding: 10px 12px; min-width: 120px; white-space: nowrap; flex: 1; }
+.bottone.rosso { background: var(--rosso); }
+.bottone.verde { background: var(--verde); }
+.bottone.grande { font-size: 22px; padding: 14px 18px; }
+.bottone:disabled { opacity: .45; }
+.bottone:active { transform: translateY(2px); }
+.ingresso { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px; text-align: center; }
+.logo { font-family: 'Elite'; font-size: min(16vw, 72px); color: var(--oro2); text-shadow: 0 4px 12px #000; white-space: nowrap; }
+.piccolo-logo { font-size: 44px; }
+.sotto { font-family: 'Elite'; color: var(--grigio); font-size: 18px; white-space: nowrap; }
+.campo { width: min(100%, 360px); min-width: 200px; font-family: 'Barlow'; font-weight: 700; font-size: 24px; text-align: center; color: var(--inchiostro);
+  background: var(--carta); border: 3px solid var(--oro); border-radius: 10px; padding: 10px; outline: none; user-select: text; -webkit-user-select: text; }
+.errore { min-height: 22px; color: #ff9a8a; font-weight: 700; font-size: 17px; }
+.piccolo { color: var(--grigio); font-size: 16px; }
+.colori { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.colore { width: 96px; min-width: 96px; padding: 8px; border-radius: 12px; border: 3px solid #444; background: var(--pannello); font-size: 16px; font-weight: 700; }
+.colore.scelto { border-color: var(--oro2); }
+.colore:disabled { opacity: .35; }
+.colore .disco { width: 36px; height: 36px; border-radius: 50%; margin: 0 auto 4px; border: 2px solid #111; }
+header { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--pannello); border-bottom: 2px solid var(--oro); min-height: 50px; }
+header .disco { width: 28px; height: 28px; min-width: 28px; border-radius: 50%; border: 2px solid #111; }
+header .chi { flex: 1; min-width: 0; font-family: 'Elite'; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--oro2); }
+header .stato { font-size: 16px; text-align: right; min-width: 110px; }
+.indizio { margin: 8px; padding: 8px 12px; background: var(--carta); color: var(--inchiostro); border-radius: 8px; border: 2px solid var(--inchiostro); font-size: 18px; line-height: 1.25; min-height: 52px; }
+.indizio .etichetta { font-family: 'Elite'; font-size: 14px; color: #6d5b3a; }
+.schede { display: flex; gap: 6px; padding: 0 8px; }
+.schede button { flex: 1; min-width: 100px; padding: 6px; border-radius: 8px 8px 0 0; border: 2px solid #3a3a2c; border-bottom: none; background: var(--pannello); color: var(--grigio); font-weight: 700; font-size: 16px; }
+.schede button.attiva { color: var(--oro2); border-color: var(--oro); }
+.tabellone { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px; border-top: 2px solid var(--oro); }
+.tabellone svg { width: 100%; height: 100%; }
+.azioni { padding: 8px; background: var(--pannello); border-top: 2px solid #3a3a2c; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
+.info { font-size: 17px; line-height: 1.25; }
+.info b { color: var(--oro2); }
+.riga { display: flex; gap: 8px; flex-wrap: wrap; }
+.taccuino { flex: 1; min-height: 0; overflow: hidden; padding: 8px; border-top: 2px solid var(--oro); display: flex; flex-direction: column; gap: 8px; }
+.voce { background: var(--pannello); border-radius: 8px; padding: 8px; }
+.voce .tit { font-size: 17px; display: flex; align-items: center; gap: 6px; }
+.voce .disco { width: 18px; height: 18px; min-width: 18px; border-radius: 50%; display: inline-block; border: 2px solid #111; }
+.voce .lista { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.voce .lista span { font-size: 13px; background: #2c3324; border-radius: 6px; padding: 2px 6px; }
+.attesa { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; font-size: 20px; }
